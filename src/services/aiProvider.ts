@@ -74,7 +74,9 @@ const LOCAL_STATUS: AIProviderStatus = {
 
 const STATUS_CACHE_MS = 30_000;
 const STATUS_TIMEOUT_MS = 5_000;
-const CHAT_TIMEOUT_MS = 40_000;
+// Local CPU models can need more than the cloud-oriented 40-second default.
+// The server still applies its own bounded timeout (maximum 120 seconds).
+const CHAT_TIMEOUT_MS = 125_000;
 const AI_STATUS_ENDPOINT = '/api/ai/status';
 const AI_CHAT_STREAM_ENDPOINT = '/api/ai/chat/stream';
 

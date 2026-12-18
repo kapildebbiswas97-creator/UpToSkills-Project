@@ -129,6 +129,9 @@ export const PublicHeader: React.FC = () => {
             {/* Jobs & Internships Dropdown */}
             <div className="relative" onMouseLeave={closeDropdowns}>
               <button
+                type="button"
+                aria-haspopup="true"
+                aria-expanded={activeDropdown === 'jobs'}
                 onClick={() => setActiveDropdown(activeDropdown === 'jobs' ? null : 'jobs')}
                 className="flex items-center gap-1 px-3 py-2 text-sm font-medium text-gray-300 hover:text-white rounded-md hover:bg-gray-800/30 transition-colors"
               >
@@ -160,6 +163,9 @@ export const PublicHeader: React.FC = () => {
             {/* Compete Dropdown */}
             <div className="relative" onMouseLeave={closeDropdowns}>
               <button
+                type="button"
+                aria-haspopup="true"
+                aria-expanded={activeDropdown === 'compete'}
                 onClick={() => setActiveDropdown(activeDropdown === 'compete' ? null : 'compete')}
                 className="flex items-center gap-1 px-3 py-2 text-sm font-medium text-gray-300 hover:text-white rounded-md hover:bg-gray-800/30 transition-colors"
               >
@@ -183,6 +189,9 @@ export const PublicHeader: React.FC = () => {
             {/* Discover Dropdown */}
             <div className="relative" onMouseLeave={closeDropdowns}>
               <button
+                type="button"
+                aria-haspopup="true"
+                aria-expanded={activeDropdown === 'discover'}
                 onClick={() => setActiveDropdown(activeDropdown === 'discover' ? null : 'discover')}
                 className="flex items-center gap-1 px-3 py-2 text-sm font-medium text-gray-300 hover:text-white rounded-md hover:bg-gray-800/30 transition-colors"
               >
@@ -245,7 +254,6 @@ export const PublicHeader: React.FC = () => {
                   title="Notifications"
                 >
                   <Bell className="w-4 h-4" />
-                  <span className="w-2 h-2 rounded-full bg-orange-500 absolute top-1.5 right-1.5"></span>
                 </button>
                 {notificationsOpen && (
                   <div className="absolute right-0 top-full mt-2 w-64 rounded-xl bg-[#1f2937] border border-gray-700 shadow-2xl p-3.5 z-50">

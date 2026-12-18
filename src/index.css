@@ -352,6 +352,7 @@ html.light .assistant-panel-expanded {
 .assistant-attachment-chip button { display: inline-flex; width: 25px; height: 25px; align-items: center; justify-content: center; border-radius: 6px; color: inherit; }
 .assistant-attachment-chip button:hover { background: rgba(255,255,255,.12); }
 .assistant-attachment-error { margin: 0; color: #fca5a5; font-size: 11px; line-height: 1.4; }
+.assistant-availability-note { margin: 0; color: var(--color-ink-muted); font-size: 11px; line-height: 1.4; }
 .assistant-transcript-review { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--color-border); border-radius: 12px; color: var(--color-ink-primary); background: color-mix(in srgb, var(--color-surface-subtle) 88%, transparent); font-size: 12px; }
 .assistant-transcript-status { display: flex; align-items: center; gap: 7px; color: var(--color-ink-muted); }
 .assistant-transcript-review textarea { width: 100%; min-height: 64px; resize: vertical; padding: 8px 10px; border: 1px solid var(--color-border); border-radius: 8px; color: var(--color-ink-primary); background: var(--color-surface); font: inherit; }
@@ -365,7 +366,7 @@ html.light .assistant-panel-expanded {
 .assistant-brand-canvas::before { content: ""; position: absolute; z-index: 0; inset: 0; pointer-events: none; background-image: url('/brand/uptoskills-logo.png'); background-position: center; background-repeat: no-repeat; background-size: min(52vw, 460px) auto; opacity: .12; mix-blend-mode: screen; }
 .assistant-brand-canvas > * { position: relative; z-index: 1; }
 html.light .assistant-brand-canvas { background-image: radial-gradient(ellipse at 50% 36%, rgba(59, 130, 246, .08), transparent 70%); }
-html.light .assistant-brand-canvas::before { opacity: .07; mix-blend-mode: multiply; }
+html.light .assistant-brand-canvas::before { opacity: 0; background-image: none; }
 .assistant-voice-message-controls { display: flex; min-width: 0; align-items: center; flex: none; }
 .assistant-composer-row { width: 100%; flex-wrap: wrap; }
 .assistant-composer-row > .assistant-composer-input { flex: 1 1 180px; }
@@ -407,6 +408,20 @@ html.light .assistant-markdown strong, html.light .assistant-markdown h3, html.l
 html.light .assistant-markdown li { color: #334155; }
 html.light .assistant-markdown a { color: #1d4ed8; }
 html.light .assistant-markdown code:not(pre code) { color: #1e40af; background: #e2e8f0; border-color: #cbd5e1; }
+html.light .bg-blue-600 .assistant-markdown,
+html.light .bg-blue-600 .assistant-markdown strong,
+html.light .bg-blue-600 .assistant-markdown h3,
+html.light .bg-blue-600 .assistant-markdown h4,
+html.light .bg-blue-600 .assistant-markdown li,
+html.light .bg-blue-600 .assistant-markdown a,
+html.light .bg-orange-600 .assistant-markdown,
+html.light .bg-orange-600 .assistant-markdown strong,
+html.light .bg-orange-600 .assistant-markdown h3,
+html.light .bg-orange-600 .assistant-markdown h4,
+html.light .bg-orange-600 .assistant-markdown li,
+html.light .bg-orange-600 .assistant-markdown a { color: #ffffff; }
+html.light .bg-blue-600 .assistant-markdown code:not(pre code),
+html.light .bg-orange-600 .assistant-markdown code:not(pre code) { color: #ffffff; background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.28); }
 html.light .assistant-voice-state { color: #1d4ed8; }
 html.light .assistant-attachment-chip { color: #1e3a8a; background: #eff6ff; border-color: #93c5fd; }
 html.light .assistant-attachment-error { color: #b91c1c; }
@@ -466,6 +481,8 @@ html.light .assistant-panel-expanded .assistant-workspace-toolbar { border-color
 .assistant-route-workspace-expanded > .assistant-route-composer { grid-column: 2; grid-row: 4; padding: 14px 18px max(14px, env(safe-area-inset-bottom)); }
 .assistant-route-expand-button { display: inline-flex; align-items: center; gap: 7px; border: 1px solid rgba(148,163,184,.22); border-radius: 9px; color: #e2e8f0; background: rgba(30,41,59,.9); font-weight: 600; }
 .assistant-route-expand-button:hover { background: #334155; }
+html.light .assistant-route-expand-button { color: #1e293b; background: #ffffff; border-color: #cbd5e1; }
+html.light .assistant-route-expand-button:hover { background: #f1f5f9; }
 .assistant-route-workspace-expanded .assistant-route-expand-button { color: #334155; background: #e2e8f0; border-color: #cbd5e1; }
 html.light .assistant-route-workspace-expanded { color: #1e293b; background: #f1f5f9; }
 html.light .assistant-route-workspace-expanded > .assistant-route-header { border-color: #cbd5e1; }
@@ -701,6 +718,7 @@ html.light .bg-gray-900\/90,
 html.light .bg-gray-900\/80,
 html.light .bg-gray-900\/60,
 html.light .bg-gray-900\/40,
+html.light .bg-slate-900\/80,
 html.light .bg-slate-900\/60,
 html.light .bg-\[\#1f2937\]\/95,
 html.light .bg-\[\#1f2937\]\/90,
@@ -779,6 +797,9 @@ html.light .border-gray-700,
 html.light .border-gray-700\/80,
 html.light .border-slate-800,
 html.light .border-slate-700,
+html.light .border-slate-700\/80,
+html.light .border-slate-700\/60,
+html.light .border-slate-700\/50,
 html.light .border-\[\#292d32\],
 html.light .border-\[\#1f2937\],
 html.light .border-\[\#30343a\],
@@ -1040,15 +1061,52 @@ html.light .bg-emerald-950\/40 {
 }
 
 html.light .bg-amber-950\/80,
+html.light .bg-amber-950\/70,
 html.light .bg-amber-950\/60,
-html.light .bg-amber-950\/50 {
+html.light .bg-amber-950\/50,
+html.light .bg-amber-950\/40,
+html.light .bg-amber-950\/30,
+html.light .bg-amber-950 {
   background-color: #fffbeb !important;
   border-color: #fcd34d !important;
   color: #92400e !important;
 }
 
+html.light .bg-amber-950\/40 .text-amber-50,
+html.light .bg-amber-950\/40 .text-amber-200,
+html.light .bg-amber-950\/30 .text-amber-100 {
+  color: #92400e !important;
+}
+
+html.light .bg-teal-950\/70,
+html.light .bg-teal-950\/60,
+html.light .bg-teal-950\/40,
+html.light .bg-teal-950 {
+  background-color: #f0fdfa !important;
+  border-color: #99f6e4 !important;
+  color: #0f766e !important;
+}
+
+html.light .bg-orange-950\/60,
+html.light .bg-orange-950\/40,
+html.light .bg-orange-950 {
+  background-color: #fff7ed !important;
+  border-color: #fed7aa !important;
+  color: #9a3412 !important;
+}
+
+html.light .bg-purple-950\/60,
+html.light .bg-purple-950\/40,
+html.light .bg-purple-950 {
+  background-color: #faf5ff !important;
+  border-color: #e9d5ff !important;
+  color: #6b21a8 !important;
+}
+
 html.light .bg-blue-950\/40,
-html.light .bg-blue-950\/80 {
+html.light .bg-blue-950\/50,
+html.light .bg-blue-950\/80,
+html.light .bg-blue-950 {
   background-color: #eff6ff !important;
   border-color: #93c5fd !important;
   color: #1e40af !important;

@@ -29,7 +29,8 @@ import {
   Pause,
   Play,
   Paperclip,
-  FileText
+  FileText,
+  LoaderCircle
 } from 'lucide-react';
 import { useAssistantConversations, type AssistantMessageRecord, type VoiceMessageMetadata } from '../../services/assistantConversations';
 import { AssistantWorkspaceSidebar } from '../../components/ai/AssistantWorkspaceSidebar';
@@ -72,6 +73,8 @@ export const InternsAssistantPage: React.FC = () => {
   const voice = useAssistantVoice('interns_os');
   const abortControllerRef = useRef<AbortController | null>(null);
   const requestSequenceRef = useRef(0);
+  const conversationRef = useRef<HTMLDivElement>(null);
+  const hasMountedRef = useRef(false);
   const endRef = useRef<HTMLDivElement>(null);
   const expandedButtonRef = useRef<HTMLButtonElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -97,7 +100,14 @@ export const InternsAssistantPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
+    const log = conversationRef.current;
+    if (log) {
+      log.scrollTo({ top: log.scrollHeight, behavior: 'smooth' });
+    }
   }, [messages, loading]);
 
   useEffect(() => {
@@ -156,6 +166,7 @@ export const InternsAssistantPage: React.FC = () => {
     requestSequenceRef.current += 1;
     handleStop();
     setInput('');
+    setAttachmentError('');
     history.startNew();
   };
 
@@ -232,6 +243,7 @@ export const InternsAssistantPage: React.FC = () => {
   const handleSend = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const query = attachment ? (input.trim() || `Summarize the uploaded document ${attachment.name}.`) : input;
+    setAttachmentError('');
     await submitQuery(query, attachment ? [attachment.id] : []);
   };
 
@@ -310,7 +322,8 @@ export const InternsAssistantPage: React.FC = () => {
             Automated internal guidance for onboarding, task workflows, attendance tracking, and platform policies.
           </p>
           {(voice.isListening || loading || voice.isSpeaking) && <p className="assistant-voice-state mt-2" role="status">{voice.isListening ? 'Listening' : loading ? 'Processing' : voice.isPaused ? 'Audio paused' : 'Speaking'}</p>}
-          {(voice.voiceError || voice.speechAvailabilityMessage) && <p className="assistant-attachment-error mt-2" role="status">{voice.voiceError || voice.speechAvailabilityMessage}</p>}
+          {voice.voiceError && <p className="assistant-attachment-error mt-2" role="status">{voice.voiceError}</p>}
+          {!voice.voiceError && voice.speechAvailabilityMessage && <p className="assistant-availability-note mt-2" role="status">{voice.speechAvailabilityMessage}</p>}
         </div>
         <div className="flex items-center gap-2">
           {isExpanded && <button type="button" onClick={() => setIsSidebarOpen(value => !value)} aria-label="Toggle conversation navigation" className="assistant-workspace-menu"><Menu size={18} /></button>}
@@ -329,7 +342,7 @@ export const InternsAssistantPage: React.FC = () => {
       </div>
 
       <Card className="assistant-route-card h-[min(650px,calc(100dvh-14rem))] bg-slate-900 border border-slate-800 rounded-2xl flex flex-col overflow-hidden p-0 md:p-0">
-        <div role="log" aria-live="polite" aria-label="Assistant messages" className="assistant-brand-canvas flex-1 p-4 sm:p-6 overflow-y-auto space-y-4">
+        <div ref={conversationRef} role="log" aria-live="polite" aria-label="Assistant messages" className="assistant-brand-canvas flex-1 p-4 sm:p-6 overflow-y-auto space-y-4">
           {messages.map(msg => (
             <div
               key={msg.id}
@@ -402,7 +415,21 @@ export const InternsAssistantPage: React.FC = () => {
                   </span>
                   {msg.sender === 'assistant' && msg.id !== 'interns-page-welcome' && (
                     <div className="flex items-center gap-2">
-                      <button type="button" onClick={() => voice.isSpeaking ? voice.stop() : void voice.speak(msg.text)} aria-label={voice.isSpeaking ? 'Stop speaking' : 'Play assistant response audio'} title={voice.isSpeaking ? 'Stop speaking' : 'Play response aloud'} className="inline-flex items-center justify-center rounded p-1 text-slate-300 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400">{voice.isSpeaking ? <VolumeX size={14} /> : <Volume2 size={14} />}</button>
+                      {(() => {
+                        const isThisLoading = voice.isLoadingSpeech && voice.speakingMessageId === msg.id;
+                        const isThisSpeaking = voice.isSpeaking && voice.speakingMessageId === msg.id;
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => (isThisSpeaking || isThisLoading) ? voice.stop() : void voice.speak(msg.text, msg.id)}
+                            aria-label={isThisLoading ? 'Cancel speech generation' : isThisSpeaking ? 'Stop speaking' : 'Play assistant response audio'}
+                            title={isThisLoading ? 'Cancel speech generation' : isThisSpeaking ? 'Stop speaking' : 'Play response aloud'}
+                            className="inline-flex items-center justify-center rounded p-1 text-slate-300 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400"
+                          >
+                            {isThisLoading ? <LoaderCircle size={14} className="animate-spin" aria-hidden="true" /> : isThisSpeaking ? <VolumeX size={14} aria-hidden="true" /> : <Volume2 size={14} aria-hidden="true" />}
+                          </button>
+                        );
+                      })()}
                       {msg.failedPrompt && (
                         <button
                           type="button"
@@ -498,7 +525,7 @@ export const InternsAssistantPage: React.FC = () => {
           />
           <div className="assistant-composer-control-group flex items-center justify-center gap-1 shrink-0">
             <button type="button" disabled={documentLibrary.isUploading} onClick={() => fileInputRef.current?.click()} aria-label="Attach document" title="Attach a supported document" className="shrink-0 p-2 rounded-xl text-slate-300 hover:bg-slate-800 disabled:opacity-50"><Paperclip size={17} /></button>
-            {documentLibrary.documents.some(document => document.status === 'ready') && <select aria-label="Choose an uploaded document" value={attachment?.id || ''} onChange={event => setAttachment(documentLibrary.documents.find(document => document.id === event.target.value && document.status === 'ready') || null)} className="max-w-[130px] min-w-0 rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-[10px] text-white"><option value="">My documents</option>{documentLibrary.documents.filter(document => document.status === 'ready').map(document => <option key={document.id} value={document.id}>{document.name}</option>)}</select>}
+            {documentLibrary.documents.some(document => document.status === 'ready') && <select aria-label="Choose an uploaded document" value={attachment?.id || ''} onChange={event => { setAttachment(documentLibrary.documents.find(document => document.id === event.target.value && document.status === 'ready') || null); setAttachmentError(''); }} className="max-w-[130px] min-w-0 rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-[10px] text-white"><option value="">My documents</option>{documentLibrary.documents.filter(document => document.status === 'ready').map(document => <option key={document.id} value={document.id}>{document.name}</option>)}</select>}
             <AssistantVoiceMessageComposer scope="interns_os" disabled={loading || voice.isListening || voice.isProcessingAudio} canSend={voice.canRecordAudio} unavailableMessage={voice.speechAvailabilityMessage} onRecordingChange={setIsVoiceMessageRecording} onSend={(transcript, metadata) => submitQuery(transcript, attachment ? [attachment.id] : [], metadata)} />
             <button type="button" disabled={isVoiceMessageRecording || !voice.canRecordAudio || (!voice.isListening && voice.isProcessingAudio)} onClick={() => voice.isListening ? voice.stopRecording() : voice.start(async transcript => { setInput(transcript); return await submitQuery(transcript, attachment ? [attachment.id] : []); })} aria-label={voice.isListening ? 'Stop voice transcription' : 'Start voice transcription'} title={voice.canRecordAudio ? 'Record speech and review its transcript' : voice.speechAvailabilityMessage} className={`shrink-0 p-2 rounded-xl text-slate-300 hover:bg-slate-800 disabled:opacity-40 ${voice.isListening ? 'text-red-400 animate-pulse' : ''}`}><AudioLines size={17} aria-hidden="true" /></button>
           </div>
@@ -509,7 +536,7 @@ export const InternsAssistantPage: React.FC = () => {
             </Button>
           ) : (
             <>
-              <Button variant="primary" type="submit" disabled={!input.trim() || agentBusy} aria-label="Send message" className="text-xs px-4">
+              <Button variant="primary" type="submit" disabled={(!input.trim() && !attachment) || agentBusy} aria-label="Send message" className="text-xs px-4">
                 <Send className="w-4 h-4" />
               </Button>
               <Button variant="secondary" type="button" disabled={!input.trim() || agentBusy} onClick={() => void handleRunAgent()} aria-label="Run a read-only Interns OS task" title="Plan and run a registered read-only task" className="text-xs px-3">

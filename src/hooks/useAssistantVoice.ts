@@ -10,6 +10,8 @@ export function useAssistantVoice(scope: AssistantScope = 'public') {
   const [isListening, setIsListening] = useState(false);
   const [isProcessingAudio, setIsProcessingAudio] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [isLoadingSpeech, setIsLoadingSpeech] = useState(false);
+  const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
   const [isPaused, setIsPaused] = useState(false);
   const [isLiveMode, setIsLiveMode] = useState(false);
   const [recordingDurationMs, setRecordingDurationMs] = useState(0);
@@ -28,6 +30,7 @@ export function useAssistantVoice(scope: AssistantScope = 'public') {
   const handlerRef = useRef<TranscriptHandler | null>(null);
   const startRecordingRef = useRef<((live: boolean) => void) | null>(null);
   const transcriptionAbortRef = useRef<AbortController | null>(null);
+  const synthesisAbortRef = useRef<AbortController | null>(null);
 
   const supported = typeof window !== 'undefined' && 'mediaDevices' in navigator && 'MediaRecorder' in window;
   const canRecordAudio = supported && audioStatus?.transcriptionConfigured === true;
@@ -50,7 +53,8 @@ export function useAssistantVoice(scope: AssistantScope = 'public') {
 
   const releaseAudio = useCallback(() => {
     const audio = audioRef.current;
-    if (audio) { audio.pause(); audio.src = ''; audioRef.current = null; }
+    audioRef.current = null;
+    if (audio) { audio.pause(); audio.src = ''; }
     if (audioObjectUrlRef.current) { URL.revokeObjectURL(audioObjectUrlRef.current); audioObjectUrlRef.current = null; }
   }, []);
 
@@ -66,6 +70,8 @@ export function useAssistantVoice(scope: AssistantScope = 'public') {
     finishRecording();
     transcriptionAbortRef.current?.abort();
     transcriptionAbortRef.current = null;
+    synthesisAbortRef.current?.abort();
+    synthesisAbortRef.current = null;
     if (durationTimerRef.current !== null) { window.clearInterval(durationTimerRef.current); durationTimerRef.current = null; }
     mediaStreamRef.current?.getTracks().forEach(track => track.stop());
     mediaStreamRef.current = null;
@@ -73,32 +79,54 @@ export function useAssistantVoice(scope: AssistantScope = 'public') {
     setIsProcessingAudio(false);
     releaseAudio();
     setIsSpeaking(false);
+    setIsLoadingSpeech(false);
+    setSpeakingMessageId(null);
     setIsPaused(false);
   }, [finishRecording, releaseAudio]);
 
-  const speak = useCallback(async (text: string): Promise<void> => {
+  const speak = useCallback(async (text: string, messageId?: string): Promise<void> => {
     if (!text.trim()) return;
+    synthesisAbortRef.current?.abort();
     releaseAudio();
     if (audioStatus?.synthesisConfigured) {
+      const controller = new AbortController();
+      synthesisAbortRef.current = controller;
+      setSpeakingMessageId(messageId ?? null);
+      setIsLoadingSpeech(true);
+      setIsSpeaking(false);
+      setIsPaused(false);
+      setVoiceError('');
       try {
-        const blob = await synthesizeAssistantSpeech(text.slice(0, 5_000), scope);
+        const blob = await synthesizeAssistantSpeech(text.slice(0, 5_000), scope, controller.signal);
+        if (controller.signal.aborted) return;
+        if (!blob.size || !blob.type.startsWith('audio/')) throw new Error('The speech provider returned an empty or unsupported audio response.');
         const url = URL.createObjectURL(blob);
         audioObjectUrlRef.current = url;
         const audio = new Audio(url);
         audioRef.current = audio;
-        audio.onplay = () => { setIsSpeaking(true); setIsPaused(false); setVoiceError(''); };
-        audio.onpause = () => setIsPaused(true);
-        audio.onended = () => { setIsSpeaking(false); setIsPaused(false); releaseAudio(); };
-        audio.onerror = () => { setIsSpeaking(false); setVoiceError('The speech provider returned audio that could not be played.'); releaseAudio(); };
+        audio.onplay = () => { if (audioRef.current === audio) { setIsSpeaking(true); setIsPaused(false); setVoiceError(''); } };
+        audio.onpause = () => { if (audioRef.current === audio && !audio.ended) setIsPaused(true); };
+        audio.onended = () => { if (audioRef.current === audio) { setIsSpeaking(false); setIsPaused(false); setSpeakingMessageId(null); releaseAudio(); } };
+        audio.onerror = () => { if (audioRef.current === audio) { setIsSpeaking(false); setIsPaused(false); setSpeakingMessageId(null); setVoiceError('The speech provider returned audio that could not be played.'); releaseAudio(); } };
         await audio.play();
-        return;
+        if (!controller.signal.aborted && audioRef.current === audio) { setIsSpeaking(true); setIsPaused(false); }
       } catch (error) {
-        setVoiceError(error instanceof Error ? error.message : 'Speech synthesis failed.');
-        setIsSpeaking(false);
-        return;
+        if (!controller.signal.aborted) {
+          setVoiceError(error instanceof Error ? error.message : 'Speech synthesis failed.');
+          setIsSpeaking(false);
+          setIsPaused(false);
+          setSpeakingMessageId(null);
+        }
+      } finally {
+        if (synthesisAbortRef.current === controller) synthesisAbortRef.current = null;
+        if (!controller.signal.aborted || synthesisAbortRef.current === null) setIsLoadingSpeech(false);
       }
+      return;
     }
     setVoiceError('Server speech synthesis is not configured. Assistant audio playback is unavailable; text chat remains available.');
+    setIsSpeaking(false);
+    setIsLoadingSpeech(false);
+    setSpeakingMessageId(null);
   }, [audioStatus?.synthesisConfigured, releaseAudio, scope]);
 
   const pausePlayback = useCallback(() => {
@@ -207,6 +235,8 @@ export function useAssistantVoice(scope: AssistantScope = 'public') {
     liveRef.current = false;
     setIsLiveMode(false);
     transcriptionAbortRef.current?.abort();
+    synthesisAbortRef.current?.abort();
+    synthesisAbortRef.current = null;
     finishRecording();
     mediaStreamRef.current?.getTracks().forEach(track => track.stop());
     mediaStreamRef.current = null;
@@ -239,12 +269,13 @@ export function useAssistantVoice(scope: AssistantScope = 'public') {
     mediaStreamRef.current?.getTracks().forEach(track => track.stop());
     transcriptionAbortRef.current?.abort();
     if (audioObjectUrlRef.current) URL.revokeObjectURL(audioObjectUrlRef.current);
+    synthesisAbortRef.current?.abort();
   }, []);
 
   return {
     supported, canRecordAudio, canLiveVoice, speechAvailabilityMessage, audioStatus,
     isListening, isProcessingAudio, recordingDurationMs, transcriptDraft, setTranscriptDraft, confirmTranscript, discardTranscript, cancelRecording,
-    isSpeaking, isPaused, isLiveMode, voiceError,
+    isSpeaking, isLoadingSpeech, speakingMessageId, isPaused, isLiveMode, voiceError,
     start, startRecording: (handler: TranscriptHandler) => startRecording(handler, false),
     startLive, stopRecording, speak, pausePlayback, resumePlayback, stop
   };

@@ -37,9 +37,9 @@ export async function transcribeAssistantAudio(blob: Blob, scope: 'public' | 'in
   return data.text;
 }
 
-export async function synthesizeAssistantSpeech(text: string, scope: 'public' | 'interns_os'): Promise<Blob> {
+export async function synthesizeAssistantSpeech(text: string, scope: 'public' | 'interns_os', signal?: AbortSignal): Promise<Blob> {
   const response = await fetch(`${getApiBaseUrl()}/api/ai/audio/speech?assistant=${scope}`, {
-    method: 'POST', credentials: 'include', headers: { ...headers(), 'Content-Type': 'application/json' }, body: JSON.stringify({ text })
+    method: 'POST', credentials: 'include', headers: { ...headers(), 'Content-Type': 'application/json' }, body: JSON.stringify({ text }), signal
   });
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));

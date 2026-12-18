@@ -25,6 +25,7 @@ import {
   Volume2,
   VolumeX,
   FileText,
+  LoaderCircle,
   Pause,
   Play
 } from 'lucide-react';
@@ -71,6 +72,7 @@ export const InternsOSAIAssistant: React.FC = () => {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const conversationRef = useRef<HTMLDivElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const requestSequenceRef = useRef(0);
   const launcherRef = useRef<HTMLButtonElement>(null);
   const expandedButtonRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -149,9 +151,13 @@ export const InternsOSAIAssistant: React.FC = () => {
   }, [messages, isTyping, isOpen]);
 
   const handleReset = () => {
+    requestSequenceRef.current += 1;
     abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
     cancelReveal();
+    voice.stop();
     setIsTyping(false);
+    setAttachmentError('');
     history.startNew();
     setInput('');
   };
@@ -160,6 +166,7 @@ export const InternsOSAIAssistant: React.FC = () => {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
     cancelReveal();
+    voice.stop();
     setMessages(prev => prev.map(message =>
       message.isRevealing
         ? { ...message, revealedText: message.fullText ?? message.text, isRevealing: false }
@@ -242,7 +249,8 @@ export const InternsOSAIAssistant: React.FC = () => {
     setIsTyping(true);
 
     const controller = new AbortController();
-    const streamingMessageId = `stream-${Date.now()}`;
+    const requestSequence = ++requestSequenceRef.current;
+    const streamingMessageId = `stream-${requestSequence}`;
     abortControllerRef.current = controller;
 
     try {
@@ -263,6 +271,7 @@ export const InternsOSAIAssistant: React.FC = () => {
         if (controller.signal.aborted) throw err;
         ragResult = internsRagService.query(query, currentHistory);
       }
+      if (requestSequence !== requestSequenceRef.current) return;
       const assistantId = String(Date.now() + 1);
       setMessages(prev => [...prev.filter(message => message.id !== streamingMessageId), {
         id: assistantId,
@@ -279,6 +288,7 @@ export const InternsOSAIAssistant: React.FC = () => {
       }
       return ragResult.answer;
     } catch {
+      if (requestSequence !== requestSequenceRef.current) return;
       setMessages(prev => [...prev.filter(message => message.id !== streamingMessageId), {
         id: String(Date.now() + 1),
         sender: 'assistant',
@@ -287,8 +297,10 @@ export const InternsOSAIAssistant: React.FC = () => {
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       }]);
     } finally {
-      abortControllerRef.current = null;
-      setIsTyping(false);
+      if (requestSequence === requestSequenceRef.current) {
+        abortControllerRef.current = null;
+        setIsTyping(false);
+      }
     }
   };
 
@@ -522,7 +534,21 @@ export const InternsOSAIAssistant: React.FC = () => {
                         {msg.responseMeta?.usage?.totalTokens && <span>· {msg.responseMeta.usage.totalTokens} tokens</span>}
                       </div>
                       <div className="flex items-center gap-2">
-                        <button type="button" onClick={() => voice.isSpeaking ? voice.stop() : void voice.speak(msg.text)} aria-label={voice.isSpeaking ? 'Stop speaking' : 'Play assistant response audio'} title={voice.isSpeaking ? 'Stop speaking' : 'Play response aloud'} className="inline-flex items-center justify-center rounded p-1 text-gray-300 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400">{voice.isSpeaking ? <VolumeX size={14} aria-hidden="true" /> : <Volume2 size={14} aria-hidden="true" />}</button>
+                        {(() => {
+                          const isThisLoading = voice.isLoadingSpeech && voice.speakingMessageId === msg.id;
+                          const isThisSpeaking = voice.isSpeaking && voice.speakingMessageId === msg.id;
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => (isThisSpeaking || isThisLoading) ? voice.stop() : void voice.speak(msg.text, msg.id)}
+                              aria-label={isThisLoading ? 'Cancel speech generation' : isThisSpeaking ? 'Stop speaking' : 'Play assistant response audio'}
+                              title={isThisLoading ? 'Cancel speech generation' : isThisSpeaking ? 'Stop speaking' : 'Play response aloud'}
+                              className="inline-flex items-center justify-center rounded p-1 text-gray-300 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400"
+                            >
+                              {isThisLoading ? <LoaderCircle size={14} className="animate-spin" aria-hidden="true" /> : isThisSpeaking ? <VolumeX size={14} aria-hidden="true" /> : <Volume2 size={14} aria-hidden="true" />}
+                            </button>
+                          );
+                        })()}
                         {msg.failedPrompt && (
                           <button
                             type="button"
@@ -663,7 +689,8 @@ export const InternsOSAIAssistant: React.FC = () => {
           <form onSubmit={handleSend} className="assistant-workspace-composer p-3 bg-[#1f2937] border-t border-gray-700 flex flex-col items-stretch gap-2">
             {attachment && <div className="assistant-attachment-chip"><FileText size={15} /><span>{attachment.name} · processed on server ({attachment.extractedCharacters.toLocaleString()} characters)</span><button type="button" onClick={() => void removeAttachment()} aria-label="Remove attachment"><X size={14} /></button></div>}
             {attachmentError && <p className="assistant-attachment-error" role="status">{attachmentError}</p>}
-            {(voice.voiceError || voice.speechAvailabilityMessage) && <p className="assistant-attachment-error" role="status">{voice.voiceError || voice.speechAvailabilityMessage}</p>}
+            {voice.voiceError && <p className="assistant-attachment-error" role="status">{voice.voiceError}</p>}
+            {!voice.voiceError && voice.speechAvailabilityMessage && <p className="assistant-availability-note" role="status">{voice.speechAvailabilityMessage}</p>}
             {documentLibrary.documents.filter(document => document.status === 'failed').map(document => <p key={document.id} className="assistant-attachment-error" role="status">{document.name}: server processing failed ({document.errorCode || 'unknown error'}).</p>)}
             {documentLibrary.isUploading && <p className="assistant-transcript-status" role="status">Uploading and processing document securely…</p>}
             <AssistantTranscriptReview draft={voice.transcriptDraft} isListening={voice.isListening} isProcessing={voice.isProcessingAudio} onDraftChange={voice.setTranscriptDraft} onConfirm={() => void voice.confirmTranscript()} onDiscard={voice.discardTranscript} onCancelRecording={voice.cancelRecording} />
@@ -684,7 +711,7 @@ export const InternsOSAIAssistant: React.FC = () => {
             />
             <div className="assistant-composer-control-group flex items-center justify-center gap-1 shrink-0">
               <button type="button" disabled={documentLibrary.isUploading} onClick={() => fileInputRef.current?.click()} aria-label="Attach document" title="Attach a supported document" className="p-2 rounded-xl text-gray-300 hover:text-white hover:bg-gray-800 disabled:opacity-50"><Paperclip size={17} /></button>
-              {documentLibrary.documents.some(document => document.status === 'ready') && <select aria-label="Choose an uploaded document" value={attachment?.id || ''} onChange={event => setAttachment(documentLibrary.documents.find(document => document.id === event.target.value && document.status === 'ready') || null)} className="max-w-[130px] min-w-0 rounded-lg border border-gray-700 bg-gray-900 px-2 py-2 text-[10px] text-white"><option value="">My documents</option>{documentLibrary.documents.filter(document => document.status === 'ready').map(document => <option key={document.id} value={document.id}>{document.name}</option>)}</select>}
+              {documentLibrary.documents.some(document => document.status === 'ready') && <select aria-label="Choose an uploaded document" value={attachment?.id || ''} onChange={event => { setAttachment(documentLibrary.documents.find(document => document.id === event.target.value && document.status === 'ready') || null); setAttachmentError(''); }} className="max-w-[130px] min-w-0 rounded-lg border border-gray-700 bg-gray-900 px-2 py-2 text-[10px] text-white"><option value="">My documents</option>{documentLibrary.documents.filter(document => document.status === 'ready').map(document => <option key={document.id} value={document.id}>{document.name}</option>)}</select>}
               <AssistantVoiceMessageComposer scope="interns_os" disabled={isTyping || voice.isListening || voice.isProcessingAudio} canSend={voice.canRecordAudio} unavailableMessage={voice.speechAvailabilityMessage} onRecordingChange={setIsVoiceMessageRecording} onSend={(transcript, metadata) => submitQuery(transcript, attachment ? [attachment.id] : [], metadata)} />
             <button type="button" disabled={isVoiceMessageRecording || !voice.canRecordAudio || (!voice.isListening && voice.isProcessingAudio)} onClick={() => voice.isListening ? voice.stopRecording() : voice.start(async transcript => { setInput(transcript); return await submitQuery(transcript, attachment ? [attachment.id] : []); })} aria-label={voice.isListening ? 'Stop voice transcription' : 'Start voice transcription'} title={voice.canRecordAudio ? 'Record speech and review its transcript' : voice.speechAvailabilityMessage} className={`p-2 rounded-xl text-gray-300 hover:text-white hover:bg-gray-800 disabled:opacity-40 ${voice.isListening ? 'text-red-400 animate-pulse' : ''}`}>
               <AudioLines size={17} aria-hidden="true" />
