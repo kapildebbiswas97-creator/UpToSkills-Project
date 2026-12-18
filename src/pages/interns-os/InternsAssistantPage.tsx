@@ -18,38 +18,44 @@ import {
   Check,
   Square,
   RefreshCw,
-  Cpu
+  Cpu,
+  Maximize2,
+  Minimize2,
+  Menu,
+  Mic,
+  MicOff,
+  Volume2,
+  VolumeX,
+  Pause,
+  Play
 } from 'lucide-react';
+import { useAssistantConversations, type AssistantMessageRecord } from '../../services/assistantConversations';
+import { AssistantWorkspaceSidebar } from '../../components/ai/AssistantWorkspaceSidebar';
+import { useAssistantVoice } from '../../hooks/useAssistantVoice';
 
-interface ChatMessage {
-  id: string;
-  sender: 'user' | 'assistant';
-  text: string;
-  timestamp: string;
-  citations?: Array<{ title: string; sourceUrl: string; excerpt: string }>;
-  blocked?: boolean;
-  model?: string;
-  providerName?: string;
-  usageTokens?: number;
-  failedPrompt?: string;
-}
+type ChatMessage = AssistantMessageRecord;
+
+const INTERNS_PAGE_WELCOME: ChatMessage[] = [{
+  id: 'interns-page-welcome',
+  sender: 'assistant',
+  text: 'Hello! I am your UpToSkills Interns OS Assistant. I can help answer questions regarding your daily task submissions, leave requests, attendance policies, certificate releases, and meeting links. How can I support your internship workflow today?',
+  timestamp: 'Just now'
+}];
 
 export const InternsAssistantPage: React.FC = () => {
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 'm-1',
-      sender: 'assistant',
-      text: 'Hello! I am your UpToSkills Interns OS Assistant. I can help answer questions regarding your daily task submissions, leave requests, attendance policies, certificate releases, and meeting links. How can I support your internship workflow today?',
-      timestamp: 'Just now'
-    }
-  ]);
+  const history = useAssistantConversations('interns_os', INTERNS_PAGE_WELCOME);
+  const { messages, setMessages } = history;
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [providerStatus, setProviderStatus] = useState(() => aiProvider.getStatus());
+  const voice = useAssistantVoice();
   const abortControllerRef = useRef<AbortController | null>(null);
   const requestSequenceRef = useRef(0);
   const endRef = useRef<HTMLDivElement>(null);
+  const expandedButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -63,6 +69,19 @@ export const InternsAssistantPage: React.FC = () => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading]);
 
+  useEffect(() => {
+    if (!isExpanded) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsExpanded(false);
+        setIsSidebarOpen(false);
+        window.requestAnimationFrame(() => expandedButtonRef.current?.focus());
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isExpanded]);
+
   const handleCopy = (id: string, text: string) => {
     navigator.clipboard?.writeText(text);
     setCopiedId(id);
@@ -73,16 +92,17 @@ export const InternsAssistantPage: React.FC = () => {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
     setLoading(false);
+    voice.stop();
   };
 
   const handleClearChat = () => {
     requestSequenceRef.current += 1;
     handleStop();
     setInput('');
-    setMessages(messages.slice(0, 1));
+    history.startNew();
   };
 
-  const submitQuery = async (queryText: string) => {
+  const submitQuery = async (queryText: string): Promise<string | void> => {
     const query = queryText.trim();
     if (!query || loading) return;
 
@@ -117,13 +137,10 @@ export const InternsAssistantPage: React.FC = () => {
         sender: 'assistant',
         text: response.answer,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        citations: response.citations,
-        blocked: response.blocked,
-        model: response.model,
-        providerName: response.provider?.name,
-        usageTokens: response.usage?.totalTokens
+        responseMeta: response
       };
       setMessages(prev => [...prev, assistantMsg]);
+      return response.answer;
     } catch {
       if (requestSequence !== requestSequenceRef.current) return;
       setMessages(prev => [
@@ -157,8 +174,36 @@ export const InternsAssistantPage: React.FC = () => {
   ];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-slate-800">
+    <div
+      className={`assistant-route-workspace ${isExpanded ? 'assistant-route-workspace-expanded' : 'space-y-6'}`}
+      role={isExpanded ? 'dialog' : undefined}
+      aria-label={isExpanded ? 'Interns OS AI assistant workspace' : undefined}
+      aria-modal={isExpanded}
+      onKeyDown={event => {
+        if (!isExpanded || event.key !== 'Tab') return;
+        const focusable = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])')).filter(element => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden' && getComputedStyle(element).display !== 'none');
+        if (focusable.length === 0) return;
+        if (event.shiftKey && document.activeElement === focusable[0]) { event.preventDefault(); focusable[focusable.length - 1].focus(); }
+        else if (!event.shiftKey && document.activeElement === focusable[focusable.length - 1]) { event.preventDefault(); focusable[0].focus(); }
+      }}
+    >
+      {isExpanded && <AssistantWorkspaceSidebar
+        scope="interns_os"
+        activeId={history.activeId}
+        conversations={history.conversations}
+        onNew={handleClearChat}
+        onSelect={history.select}
+        onRename={history.rename}
+        onDelete={history.remove}
+        onCloseMobile={() => setIsSidebarOpen(false)}
+        onReturn={() => { setIsExpanded(false); setIsSidebarOpen(false); window.requestAnimationFrame(() => expandedButtonRef.current?.focus()); }}
+        returnLabel="Return to Interns OS"
+        mobileOpen={isSidebarOpen}
+        groundedSources={messages[messages.length - 1]?.responseMeta?.citations.length ?? 0}
+        latestProvider={messages[messages.length - 1]?.responseMeta?.provider?.name}
+        busy={loading}
+      />}
+      <div className="assistant-route-header flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-slate-800">
         <div>
           <BrandLogo className="w-[145px] mb-3" priority />
           <div className="flex flex-wrap items-center gap-2 mb-1">
@@ -172,19 +217,26 @@ export const InternsAssistantPage: React.FC = () => {
           <p className="text-xs text-slate-400">
             Automated internal guidance for onboarding, task workflows, attendance tracking, and platform policies.
           </p>
+          {(voice.isListening || loading || voice.isSpeaking) && <p className="assistant-voice-state mt-2" role="status">{voice.isListening ? 'Listening' : loading ? 'Processing' : voice.isPaused ? 'Audio paused' : 'Speaking'}</p>}
+          {voice.voiceError && <p className="assistant-attachment-error mt-2" role="status">{voice.voiceError}</p>}
         </div>
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={handleClearChat}
-          className="text-xs py-1.5 px-3 flex items-center gap-1.5"
-        >
-          <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-          Clear Chat
-        </Button>
+        <div className="flex items-center gap-2">
+          {isExpanded && <button type="button" onClick={() => setIsSidebarOpen(value => !value)} aria-label="Toggle conversation navigation" className="assistant-workspace-menu"><Menu size={18} /></button>}
+          <button type="button" onClick={() => setIsExpanded(value => !value)} className="assistant-route-expand-button text-xs py-1.5 px-3 flex items-center gap-1.5" aria-label={isExpanded ? 'Return to Interns OS' : 'Expand assistant workspace'} ref={expandedButtonRef}>
+            {isExpanded ? <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" /> : <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />}
+            {isExpanded ? 'Return to Interns OS' : 'Expand workspace'}
+          </button>
+          <Button type="button" variant="secondary" onClick={handleClearChat} className="text-xs py-1.5 px-3 flex items-center gap-1.5">
+            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+            Clear Chat
+          </Button>
+          {isExpanded && <button type="button" disabled={!voice.supported} onClick={() => voice.isLiveMode ? voice.stop() : voice.startLive(async transcript => (await submitQuery(transcript)))} aria-label={voice.isLiveMode ? 'Stop voice conversation' : 'Start voice conversation'} title={voice.supported ? 'Start live voice conversation' : 'Voice input is unavailable in this browser'} className={`p-2 rounded-lg disabled:opacity-40 ${voice.isLiveMode ? 'bg-red-600 text-white' : 'text-slate-300 hover:bg-slate-800'}`}>{voice.isLiveMode ? <MicOff size={17} /> : <Mic size={17} />}</button>}
+          {voice.isSpeaking && <button type="button" onClick={voice.isPaused ? voice.resumePlayback : voice.pausePlayback} aria-label={voice.isPaused ? 'Resume audio playback' : 'Pause audio playback'} className="p-2 rounded-lg text-slate-300 hover:bg-slate-800">{voice.isPaused ? <Play size={17} /> : <Pause size={17} />}</button>}
+          {voice.isSpeaking && <button type="button" onClick={voice.stop} aria-label="Stop audio playback" className="p-2 rounded-lg text-slate-300 hover:bg-slate-800"><VolumeX size={17} /></button>}
+        </div>
       </div>
 
-      <Card className="h-[min(650px,calc(100dvh-14rem))] bg-slate-900 border border-slate-800 rounded-2xl flex flex-col overflow-hidden p-0 md:p-0">
+      <Card className="assistant-route-card h-[min(650px,calc(100dvh-14rem))] bg-slate-900 border border-slate-800 rounded-2xl flex flex-col overflow-hidden p-0 md:p-0">
         <div role="log" aria-live="polite" aria-label="Assistant messages" className="flex-1 p-4 sm:p-6 overflow-y-auto space-y-4">
           {messages.map(msg => (
             <div
@@ -205,12 +257,12 @@ export const InternsAssistantPage: React.FC = () => {
                 className={`max-w-[85%] rounded-2xl p-4 text-xs leading-relaxed ${
                   msg.sender === 'user'
                     ? 'bg-blue-600 text-white rounded-tr-none'
-                    : msg.blocked
+                : msg.responseMeta?.blocked
                     ? 'bg-red-950/40 border border-red-500/30 text-red-200 rounded-tl-none'
                     : 'bg-slate-800 text-slate-200 border border-slate-700/60 rounded-tl-none'
                 }`}
               >
-                {msg.blocked && (
+                {msg.responseMeta?.blocked && (
                   <div className="flex items-center gap-1.5 text-red-400 font-bold mb-2">
                     <ShieldAlert className="w-4 h-4" aria-hidden="true" />
                     Internal Privacy Boundary
@@ -219,12 +271,12 @@ export const InternsAssistantPage: React.FC = () => {
 
                 <SafeMarkdownRenderer content={msg.text} />
 
-                {msg.citations && msg.citations.length > 0 && (
+                {msg.responseMeta?.citations && msg.responseMeta.citations.length > 0 && (
                   <div className="mt-3 pt-3 border-t border-slate-700/80 space-y-1.5">
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
                       Internal Policy Citations:
                     </span>
-                    {msg.citations.map((c, i) => {
+                    {msg.responseMeta.citations.map((c, i) => {
                       const safeHref = sanitizeHttpUrl(c.sourceUrl);
                       return (
                         <div key={i} className="text-[11px] text-blue-300 bg-slate-900/60 p-2 rounded border border-slate-700 space-y-1">
@@ -252,11 +304,12 @@ export const InternsAssistantPage: React.FC = () => {
                 <div className="mt-2 pt-1.5 border-t border-slate-700/50 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400">
                   <span>
                     {msg.timestamp}
-                    {msg.model ? ` · ${msg.providerName || 'Local'} (${msg.model})` : ''}
-                    {msg.usageTokens ? ` · ${msg.usageTokens} tokens` : ''}
+                    {msg.responseMeta?.model ? ` · ${msg.responseMeta.provider?.name || 'Local'} (${msg.responseMeta.model})` : ''}
+                    {msg.responseMeta?.usage?.totalTokens ? ` · ${msg.responseMeta.usage.totalTokens} tokens` : ''}
                   </span>
-                  {msg.sender === 'assistant' && msg.id !== 'm-1' && (
+                  {msg.sender === 'assistant' && msg.id !== 'interns-page-welcome' && (
                     <div className="flex items-center gap-2">
+                      <button type="button" onClick={() => void voice.speak(msg.text)} aria-label="Play assistant response audio" title="Play response aloud" className="inline-flex items-center gap-1 text-slate-300 hover:text-white"><Volume2 size={13} /><span>Listen</span></button>
                       {msg.failedPrompt && (
                         <button
                           type="button"
@@ -297,7 +350,7 @@ export const InternsAssistantPage: React.FC = () => {
           <div ref={endRef} />
         </div>
 
-        <div className="p-3 bg-slate-950/80 border-t border-slate-800 flex gap-2 overflow-x-auto">
+        <div className={`assistant-route-prompts p-3 bg-slate-950/80 border-t border-slate-800 flex gap-2 overflow-x-auto ${isExpanded ? 'hidden sm:flex' : ''}`}>
           {samplePrompts.map((p, i) => (
             <button
               type="button"
@@ -310,14 +363,15 @@ export const InternsAssistantPage: React.FC = () => {
           ))}
         </div>
 
-        <form onSubmit={handleSend} className="p-3 sm:p-4 bg-slate-950 border-t border-slate-800 flex gap-2 sm:gap-3">
+        <form onSubmit={handleSend} className="assistant-route-composer p-3 sm:p-4 bg-slate-950 border-t border-slate-800 flex gap-2 sm:gap-3">
           <label htmlFor="interns-page-ai-input" className="sr-only">Ask Interns OS Assistant</label>
+          <button type="button" disabled={!voice.supported} onClick={() => voice.isListening ? voice.stop() : voice.start(async transcript => { setInput(transcript); return await submitQuery(transcript); })} aria-label={voice.isListening ? 'Stop voice input' : 'Start voice input'} title={voice.supported ? 'Speak your question' : 'Voice input is unavailable in this browser'} className={`shrink-0 p-2 rounded-xl text-slate-300 hover:bg-slate-800 disabled:opacity-40 ${voice.isListening ? 'text-red-400 animate-pulse' : ''}`}>{voice.isListening ? <MicOff size={17} /> : <Mic size={17} />}</button>
           <input
             id="interns-page-ai-input"
             type="text"
             maxLength={4000}
             disabled={loading}
-            placeholder="Ask about tasks, attendance, ratings, certificates..."
+            placeholder={voice.isListening ? 'Listening…' : 'Ask about tasks, attendance, ratings, certificates...'}
             value={input}
             onChange={e => setInput(e.target.value)}
             className="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-blue-500 disabled:opacity-50"

@@ -17,9 +17,18 @@ import {
   LocateFixed,
   Move,
   Maximize2,
-  Minimize2
+  Minimize2,
+  Menu,
+  Mic,
+  MicOff,
+  Paperclip,
+  Volume2,
+  VolumeX,
+  FileText,
+  Pause,
+  Play
 } from 'lucide-react';
-import type { RagResponse, ConversationMessage } from '../../types';
+import type { ConversationMessage } from '../../types';
 import { BrandLogo } from '../common/BrandLogo';
 import { SafeMarkdownRenderer } from './SafeMarkdownRenderer';
 import { aiProvider } from '../../services/aiProvider';
@@ -27,32 +36,29 @@ import { sanitizeHttpUrl } from '../../services/runtimeConfig';
 import { useDraggableAssistant } from '../../hooks/useDraggableAssistant';
 import { isAssistantProgressiveRevealEnabled } from '../../services/assistantReveal';
 import { AssistantPositionControls } from './AssistantPositionControls';
+import { useAssistantConversations, type AssistantMessageRecord } from '../../services/assistantConversations';
+import { AssistantWorkspaceSidebar } from './AssistantWorkspaceSidebar';
+import { useAssistantVoice } from '../../hooks/useAssistantVoice';
 
-interface Message {
-  id: string;
-  sender: 'user' | 'assistant';
-  text: string;
-  fullText?: string;
-  revealedText?: string;
-  isRevealing?: boolean;
-  responseMeta?: RagResponse;
-  timestamp: string;
-  failedPrompt?: string;
-}
+type Message = AssistantMessageRecord;
+
+const INTERNS_WELCOME: Message[] = [{
+  id: 'welcome-ios',
+  sender: 'assistant',
+  text: "Welcome to the Interns OS Assistant!\n\nI can assist you with:\n- **Daily task submissions & GitHub proof links**\n- **Attendance check-in rules (85%+ requirement)**\n- **Mentor ratings (10-point evaluation rubric)**\n- **Certificate issuance and LinkedIn verification**\n\nHow can I help with your internship workflow today?",
+  timestamp: 'Just now'
+}];
 
 export const InternsOSAIAssistant: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [showPositionControls, setShowPositionControls] = useState(false);
   const [input, setInput] = useState('');
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: 'welcome-ios',
-      sender: 'assistant',
-      text: "Welcome to the Interns OS Assistant!\n\nI can assist you with:\n- **Daily task submissions & GitHub proof links**\n- **Attendance check-in rules (85%+ requirement)**\n- **Mentor ratings (10-point evaluation rubric)**\n- **Certificate issuance and LinkedIn verification**\n\nHow can I help with your internship workflow today?",
-      timestamp: 'Just now'
-    }
-  ]);
+  const [attachment, setAttachment] = useState<{ name: string; text: string } | null>(null);
+  const [attachmentError, setAttachmentError] = useState('');
+  const history = useAssistantConversations('interns_os', INTERNS_WELCOME);
+  const { messages, setMessages } = history;
   const [isTyping, setIsTyping] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [providerStatus, setProviderStatus] = useState(() => aiProvider.getStatus());
@@ -60,7 +66,10 @@ export const InternsOSAIAssistant: React.FC = () => {
   const conversationRef = useRef<HTMLDivElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);
+  const expandedButtonRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const voice = useAssistantVoice();
   const drag = useDraggableAssistant({ scope: 'interns_os' });
   const [viewport, setViewport] = useState({ width: typeof window !== 'undefined' ? window.innerWidth : 1280, height: typeof window !== 'undefined' ? window.innerHeight : 800 });
   const shouldAutoScrollRef = useRef(true);
@@ -76,6 +85,11 @@ export const InternsOSAIAssistant: React.FC = () => {
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        if (isExpanded) {
+          setIsExpanded(false);
+          setIsSidebarOpen(false);
+          return;
+        }
         setIsOpen(false);
         setIsExpanded(false);
         launcherRef.current?.focus();
@@ -86,7 +100,7 @@ export const InternsOSAIAssistant: React.FC = () => {
       active = false;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [isOpen]);
+  }, [isExpanded, isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -132,14 +146,7 @@ export const InternsOSAIAssistant: React.FC = () => {
     abortControllerRef.current?.abort();
     cancelReveal();
     setIsTyping(false);
-    setMessages([
-      {
-        id: `welcome-${Date.now()}`,
-        sender: 'assistant',
-        text: 'New session started! What cohort task, meeting, or policy question can I help you with?',
-        timestamp: 'Just now'
-      }
-    ]);
+    history.startNew();
     setInput('');
   };
 
@@ -206,7 +213,7 @@ export const InternsOSAIAssistant: React.FC = () => {
     step();
   }, [progressiveRevealEnabled]);
 
-  const submitQuery = async (queryText: string) => {
+  const submitQuery = async (queryText: string): Promise<string | void> => {
     const query = queryText.trim();
     if (!query || isTyping) return;
 
@@ -253,6 +260,7 @@ export const InternsOSAIAssistant: React.FC = () => {
       if (progressiveRevealEnabled) {
         revealMessage(assistantId, ragResult.answer);
       }
+      return ragResult.answer;
     } catch {
       setMessages(prev => [...prev, {
         id: String(Date.now() + 1),
@@ -269,7 +277,37 @@ export const InternsOSAIAssistant: React.FC = () => {
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    await submitQuery(input);
+    if (attachment && !providerStatus.available) {
+      setAttachmentError('Document context requires a configured AI provider. The current server has no provider configured.');
+      return;
+    }
+    const query = attachment
+      ? `${input.trim() || 'Summarize this document and answer my questions about it.'}\n\n[Extracted text from ${attachment.name}]\n${attachment.text}`
+      : input;
+    await submitQuery(query);
+    setAttachment(null);
+    setAttachmentError('');
+  };
+
+  const handleAttachment = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      setAttachmentError('Text attachments must be 2 MB or smaller.');
+      return;
+    }
+    if (!/\.(txt|md|csv)$/i.test(file.name)) {
+      setAttachmentError('This assistant currently extracts text only from TXT, Markdown, and CSV files. PDF, Office, and image processing need a document service.');
+      return;
+    }
+    try {
+      const text = (await file.text()).slice(0, 3000);
+      setAttachment({ name: file.name, text });
+      setAttachmentError('');
+    } catch {
+      setAttachmentError('The selected text file could not be read.');
+    }
   };
 
   const panelWidth = Math.min(440, viewport.width - (viewport.width < 640 ? 48 : 16));
@@ -290,7 +328,15 @@ export const InternsOSAIAssistant: React.FC = () => {
   const panelOffsetY = globalTop - baseTop;
 
   return (
-    <div ref={drag.containerRef} style={isExpanded ? { left: '50%', top: '50%', transform: 'translate(-50%, -50%)' } : drag.style} className={`fixed ${isExpanded ? 'z-[60]' : 'z-50'}`}>
+    <div ref={drag.containerRef} onKeyDown={event => {
+      if (!isExpanded || event.key !== 'Tab') return;
+      const focusable = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])')).filter(element => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden' && getComputedStyle(element).display !== 'none');
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    }} style={isExpanded ? { inset: 0, left: 0, top: 0, width: '100vw', height: '100dvh', transform: 'none' } : drag.style} className={`fixed ${isExpanded ? 'z-[100]' : 'z-50'}`}>
       {!isOpen && (
         <button
           ref={launcherRef}
@@ -317,11 +363,28 @@ export const InternsOSAIAssistant: React.FC = () => {
         <div
           role="dialog"
           aria-label="Interns OS Workflow Assistant"
-          className={`assistant-panel ${isExpanded ? 'assistant-panel-expanded' : 'w-[calc(100vw-3rem)] sm:w-[440px] max-w-[min(440px,calc(100vw-3rem))] h-[min(560px,calc(100dvh-5rem))]'} rounded-2xl border border-gray-700 shadow-2xl flex flex-col overflow-hidden`}
+          aria-modal={isExpanded}
+          className={`assistant-panel ${isExpanded ? 'assistant-panel-expanded rounded-none' : 'w-[calc(100vw-3rem)] sm:w-[440px] max-w-[min(440px,calc(100vw-3rem))] h-[min(560px,calc(100dvh-5rem))]'} rounded-2xl border border-gray-700 shadow-2xl flex flex-col overflow-hidden`}
           style={isExpanded ? undefined : { transform: `translate(${panelOffsetX}px, ${panelOffsetY}px)` }}
         >
+          {isExpanded && <AssistantWorkspaceSidebar
+            scope="interns_os"
+            activeId={history.activeId}
+            conversations={history.conversations}
+            onNew={handleReset}
+            onSelect={history.select}
+            onRename={history.rename}
+            onDelete={history.remove}
+            onCloseMobile={() => setIsSidebarOpen(false)}
+            onReturn={() => { setIsExpanded(false); setIsSidebarOpen(false); window.requestAnimationFrame(() => expandedButtonRef.current?.focus()); }}
+            mobileOpen={isSidebarOpen}
+            groundedSources={messages[messages.length - 1]?.responseMeta?.citations.length ?? 0}
+            latestProvider={messages[messages.length - 1]?.responseMeta?.provider?.name}
+            busy={isTyping}
+          />}
           <div className="assistant-workspace-toolbar p-3.5 sm:p-4 border-b border-gray-700 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
+              {isExpanded && <button type="button" onClick={() => setIsSidebarOpen(value => !value)} aria-label="Toggle conversation navigation" className="assistant-workspace-menu"><Menu size={19} /></button>}
               {!isExpanded && (
                 <button
                   type="button"
@@ -347,9 +410,11 @@ export const InternsOSAIAssistant: React.FC = () => {
               </div>
             </div>
 
+            {(voice.isListening || isTyping || voice.isSpeaking) && <span className="assistant-voice-state" role="status">{voice.isListening ? 'Listening' : isTyping ? 'Processing' : voice.isPaused ? 'Audio paused' : 'Speaking'}</span>}
             <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
+                ref={expandedButtonRef}
                 onClick={() => setIsExpanded(value => !value)}
                 aria-expanded={isExpanded}
                 aria-label={isExpanded ? 'Return to Interns OS' : 'Expand assistant workspace'}
@@ -358,6 +423,18 @@ export const InternsOSAIAssistant: React.FC = () => {
               >
                 {isExpanded ? <Minimize2 className="w-4 h-4" aria-hidden="true" /> : <Maximize2 className="w-4 h-4" aria-hidden="true" />}
               </button>
+              {isExpanded && <button
+                type="button"
+                disabled={!voice.supported}
+                onClick={() => voice.isLiveMode ? voice.stop() : voice.startLive(async transcript => (await submitQuery(transcript)))}
+                aria-label={voice.isLiveMode ? 'Stop voice conversation' : 'Start voice conversation'}
+                title={voice.supported ? (voice.isLiveMode ? 'Stop voice conversation' : 'Start voice conversation') : 'Voice input is unavailable in this browser'}
+                className={`p-2 rounded-lg transition-colors disabled:opacity-40 ${voice.isLiveMode ? 'bg-red-600 text-white' : 'text-gray-300 hover:text-white hover:bg-gray-800'}`}
+              >{voice.isLiveMode ? <MicOff size={17} /> : <Mic size={17} />}</button>}
+              {voice.isSpeaking && <>
+                <button type="button" onClick={voice.isPaused ? voice.resumePlayback : voice.pausePlayback} aria-label={voice.isPaused ? 'Resume audio playback' : 'Pause audio playback'} title={voice.isPaused ? 'Resume audio playback' : 'Pause audio playback'} className="p-2 rounded-lg text-gray-300 hover:text-white hover:bg-gray-800">{voice.isPaused ? <Play size={17} /> : <Pause size={17} />}</button>
+                <button type="button" onClick={voice.stop} aria-label="Stop audio playback" title="Stop audio playback" className="p-2 rounded-lg text-gray-300 hover:text-white hover:bg-gray-800"><VolumeX size={17} /></button>
+              </>}
               {!isExpanded && <button
                 type="button"
                 onClick={() => setShowPositionControls(value => !value)}
@@ -434,6 +511,7 @@ export const InternsOSAIAssistant: React.FC = () => {
                         {msg.responseMeta?.usage?.totalTokens && <span>· {msg.responseMeta.usage.totalTokens} tokens</span>}
                       </div>
                       <div className="flex items-center gap-2">
+                        <button type="button" onClick={() => voice.speak(msg.text)} aria-label="Play assistant response audio" title="Play response aloud" className="inline-flex items-center gap-1 text-gray-300 hover:text-white"><Volume2 size={13} aria-hidden="true" /><span>Listen</span></button>
                         {msg.failedPrompt && (
                           <button
                             type="button"
@@ -470,6 +548,10 @@ export const InternsOSAIAssistant: React.FC = () => {
                           {copiedId === msg.id ? <Check className="w-3 h-3 text-emerald-400" aria-hidden="true" /> : <Copy className="w-3 h-3" aria-hidden="true" />}
                           <span>{copiedId === msg.id ? 'Copied' : 'Copy'}</span>
                         </button>
+                        {!msg.failedPrompt && <button type="button" onClick={() => {
+                          const priorPrompt = messages.slice(0, messages.indexOf(msg)).reverse().find(message => message.sender === 'user');
+                          if (priorPrompt) void submitQuery(priorPrompt.text);
+                        }} aria-label="Regenerate response" title="Regenerate response" className="inline-flex items-center gap-1 text-gray-300 hover:text-white"><RotateCcw size={13} aria-hidden="true" /><span>Regenerate</span></button>}
                       </div>
                     </div>
                   )}
@@ -483,9 +565,9 @@ export const InternsOSAIAssistant: React.FC = () => {
                       {msg.responseMeta.citations.map((c, i) => {
                         const safeHref = sanitizeHttpUrl(c.sourceUrl);
                         return (
-                          <div key={i} className="text-[11px] text-gray-300 bg-gray-900/80 p-2 rounded-lg border border-gray-800 space-y-0.5">
+                          <div key={i} className="assistant-source-card text-[11px] text-gray-300 bg-gray-900/80 p-2 rounded-lg border border-gray-800 space-y-0.5">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold text-gray-100">
+                                <span className="assistant-source-title font-semibold text-gray-100">
                                 {c.title}{c.section ? ` · ${c.section}` : ''}
                               </span>
                               {safeHref && (
@@ -536,7 +618,7 @@ export const InternsOSAIAssistant: React.FC = () => {
             <div ref={messagesEndRef} />
           </div>
 
-          <div className="px-3 py-2 bg-gray-900/90 border-t border-gray-800 flex items-center gap-1.5 overflow-x-auto text-[11px]">
+          <div className={`assistant-workspace-prompts px-3 py-2 bg-gray-900/90 border-t border-gray-800 flex items-center gap-1.5 overflow-x-auto text-[11px] ${isExpanded ? 'hidden sm:flex' : ''}`}>
             <button
               type="button"
               onClick={() => { setInput('How do I submit task proof?'); inputRef.current?.focus(); }}
@@ -567,7 +649,16 @@ export const InternsOSAIAssistant: React.FC = () => {
             </button>
           </div>
 
-          <form onSubmit={handleSend} className="p-3 bg-[#1f2937] border-t border-gray-700 flex items-center gap-2">
+          <form onSubmit={handleSend} className="assistant-workspace-composer p-3 bg-[#1f2937] border-t border-gray-700 flex flex-col items-stretch gap-2">
+            {attachment && <div className="assistant-attachment-chip"><FileText size={15} /><span>{attachment.name} · text extracted in browser</span><button type="button" onClick={() => setAttachment(null)} aria-label="Remove attachment"><X size={14} /></button></div>}
+            {attachmentError && <p className="assistant-attachment-error" role="status">{attachmentError}</p>}
+            {voice.voiceError && <p className="assistant-attachment-error" role="status">{voice.voiceError}</p>}
+            <div className="flex items-center gap-2">
+            <input ref={fileInputRef} type="file" accept=".txt,.md,.csv,text/plain,text/markdown,text/csv" className="sr-only" onChange={event => void handleAttachment(event)} aria-label="Attach a text, Markdown, or CSV document" />
+            <button type="button" onClick={() => fileInputRef.current?.click()} aria-label="Attach document" title="Attach TXT, Markdown, or CSV" className="p-2 rounded-xl text-gray-300 hover:text-white hover:bg-gray-800"><Paperclip size={17} /></button>
+            <button type="button" disabled={!voice.supported} onClick={() => voice.isListening ? voice.stop() : voice.start(async transcript => { setInput(transcript); return await submitQuery(transcript); })} aria-label={voice.isListening ? 'Stop voice input' : 'Start voice input'} title={voice.supported ? 'Speak your question' : 'Voice input is unavailable in this browser'} className={`p-2 rounded-xl text-gray-300 hover:text-white hover:bg-gray-800 disabled:opacity-40 ${voice.isListening ? 'text-red-400 animate-pulse' : ''}`}>
+              {voice.isListening ? <MicOff size={17} /> : <Mic size={17} />}
+            </button>
             <label htmlFor="interns-ai-input" className="sr-only">Ask the Interns OS AI Assistant</label>
             <input
               id="interns-ai-input"
@@ -577,7 +668,7 @@ export const InternsOSAIAssistant: React.FC = () => {
               value={input}
               onChange={e => setInput(e.target.value)}
               disabled={isTyping}
-              placeholder="Ask about intern tasks, attendance, ratings..."
+              placeholder={voice.isListening ? 'Listening…' : 'Ask about intern tasks, attendance, ratings...'}
               className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-gray-900 border border-gray-700 text-xs sm:text-sm text-white placeholder-gray-500 focus:outline-none focus:border-orange-500 disabled:opacity-50"
             />
             {isTyping ? (
@@ -592,13 +683,14 @@ export const InternsOSAIAssistant: React.FC = () => {
             ) : (
               <button
                 type="submit"
-                disabled={!input.trim()}
+                disabled={!input.trim() && !attachment}
                 className="p-2 sm:p-2.5 rounded-xl bg-orange-600 text-white hover:bg-orange-500 disabled:opacity-40 disabled:hover:bg-orange-600 transition-colors shrink-0 min-h-[40px] min-w-[40px] flex items-center justify-center"
                 aria-label="Send query"
               >
                 <Send className="w-4 h-4" />
               </button>
             )}
+            </div>
           </form>
         </div>
       )}

@@ -135,5 +135,5 @@ export const SafeMarkdownRenderer: React.FC<SafeMarkdownRendererProps> = ({ cont
     }
   }
 
-  return <div className="space-y-1">{elements}</div>;
+  return <div className="assistant-markdown space-y-1">{elements}</div>;
 };
