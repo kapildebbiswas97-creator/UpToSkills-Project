@@ -60,4 +60,14 @@ describe('AI gateway streaming transport', () => {
     expect(response.status).toBe(401);
     expect((await response.json()).code).toBe('authentication_required');
   });
+  it('requires authentication before an approval queue can be read or decided', async () => {
+    const list = await fetch(`${baseUrl}/api/ai/agent/approvals`);
+    expect(list.status).toBe(401);
+    expect((await list.json()).code).toBe('authentication_required');
+    const decision = await fetch(`${baseUrl}/api/ai/agent/approvals/approval-1/decision`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ decision: 'approve' })
+    });
+    expect(decision.status).toBe(401);
+    expect((await decision.json()).code).toBe('authentication_required');
+  });
 });

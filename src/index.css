@@ -260,6 +260,15 @@ html.light .assistant-panel-expanded {
 .assistant-attachment-chip button { display: inline-flex; width: 25px; height: 25px; align-items: center; justify-content: center; border-radius: 6px; color: inherit; }
 .assistant-attachment-chip button:hover { background: rgba(255,255,255,.12); }
 .assistant-attachment-error { margin: 0; color: #fca5a5; font-size: 11px; line-height: 1.4; }
+.assistant-transcript-review { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--color-border); border-radius: 12px; color: var(--color-ink-primary); background: color-mix(in srgb, var(--color-surface-subtle) 88%, transparent); font-size: 12px; }
+.assistant-transcript-status { display: flex; align-items: center; gap: 7px; color: var(--color-ink-muted); }
+.assistant-transcript-review textarea { width: 100%; min-height: 64px; resize: vertical; padding: 8px 10px; border: 1px solid var(--color-border); border-radius: 8px; color: var(--color-ink-primary); background: var(--color-surface); font: inherit; }
+.assistant-transcript-review textarea:focus-visible, .assistant-transcript-review button:focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px; }
+.assistant-transcript-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.assistant-transcript-actions button, .assistant-transcript-cancel { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 36px; padding: 6px 10px; border: 1px solid var(--color-border); border-radius: 8px; color: var(--color-ink-primary); background: var(--color-surface); }
+.assistant-transcript-actions button:last-child { border-color: #2563eb; color: #fff; background: #1d4ed8; }
+.assistant-transcript-actions button:disabled { cursor: not-allowed; opacity: .55; }
+.assistant-transcript-cancel { justify-self: start; color: #fecaca; }
 .assistant-source-card { background: rgba(15, 23, 42, .8); }
 .assistant-source-title { color: #f1f5f9; }
 .assistant-markdown a { color: #60a5fa; }

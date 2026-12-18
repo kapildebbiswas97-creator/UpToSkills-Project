@@ -6,8 +6,9 @@ export interface AssistantDocumentRef {
   name: string;
   mimeType: string;
   sizeBytes: number;
-  status: 'ready';
+  status: 'processing' | 'ready' | 'failed';
   extractedCharacters: number;
+  errorCode?: string;
 }
 
 function headers(): HeadersInit {
@@ -35,6 +36,18 @@ export async function uploadAssistantDocument(file: File, scope: 'public' | 'int
   });
   const data = await readResponse(response);
   return data.document as AssistantDocumentRef;
+}
+
+export async function listAssistantDocuments(scope: 'public' | 'interns_os'): Promise<AssistantDocumentRef[]> {
+  if (!db.getActiveSession()) return [];
+  const response = await fetch(`${getApiBaseUrl()}/api/ai/documents?assistant=${scope}`, { credentials: 'include', headers: headers() });
+  const data = await readResponse(response);
+  if (!Array.isArray(data.documents)) return [];
+  return data.documents.filter((item: any) => ['processing', 'ready', 'failed'].includes(item?.status) && typeof item.id === 'string').map((item: any) => ({
+    id: item.id, name: String(item.original_name || 'Uploaded document'), mimeType: String(item.mime_type || 'application/octet-stream'),
+    sizeBytes: Number(item.size_bytes) || 0, status: item.status as 'processing' | 'ready' | 'failed', extractedCharacters: Number(item.extracted_characters) || 0,
+    errorCode: typeof item.error_code === 'string' ? item.error_code : undefined
+  }));
 }
 
 export async function deleteAssistantDocument(id: string): Promise<void> {

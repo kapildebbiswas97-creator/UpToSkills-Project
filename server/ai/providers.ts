@@ -125,6 +125,7 @@ async function postStreaming(
   externalSignal: AbortSignal | undefined,
   onToken: (token: string) => void,
   extractToken: (event: any) => string,
+  isComplete: (event: any) => boolean,
   extractUsage: (event: any) => { inputTokens?: number; outputTokens?: number } | undefined = () => undefined
 ): Promise<{ text: string; usage?: { inputTokens?: number; outputTokens?: number }; latencyMs: number }> {
   const controller = new AbortController();
@@ -137,6 +138,7 @@ async function postStreaming(
   const startedAt = Date.now();
   let text = '';
   let usage: { inputTokens?: number; outputTokens?: number } | undefined;
+  let completed = false;
   let buffer = '';
   const consumeLine = (line: string) => {
     const trimmed = line.trim();
@@ -147,6 +149,7 @@ async function postStreaming(
     try { event = JSON.parse(payload); } catch { return; }
     const delta = extractToken(event);
     if (delta) { text += delta; onToken(delta); }
+    if (isComplete(event)) completed = true;
     usage = extractUsage(event) || usage;
   };
 
@@ -177,6 +180,7 @@ async function postStreaming(
     }
     buffer += decoder.decode();
     if (buffer.trim()) consumeLine(buffer);
+    if (!completed) throw new ProviderError({ providerId, message: 'The provider stream ended before a completion marker.', code: 'stream_interrupted', retryable: true });
     if (!text.trim()) throw new ProviderError({ providerId, message: 'Provider returned an empty response.', code: 'empty_response', retryable: false });
     return { text: text.trim(), usage, latencyMs: Date.now() - startedAt };
   } catch (error) {
@@ -369,6 +373,7 @@ export class GeminiProvider implements ProviderAdapter {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.config.model)}:streamGenerateContent?alt=sse`;
     const streamed = await postStreaming(this.config.id, url, { 'x-goog-api-key': this.apiKey }, body, request.signal, onToken,
       event => Array.isArray(event?.candidates?.[0]?.content?.parts) ? event.candidates[0].content.parts.map((part: any) => typeof part?.text === 'string' ? part.text : '').join('') : '',
+      event => typeof event?.candidates?.[0]?.finishReason === 'string' && event.candidates[0].finishReason.length > 0,
       event => parseUsage(event?.usageMetadata, 'promptTokenCount', 'candidatesTokenCount'));
     return { ...streamed, providerId: this.config.id, providerName: this.config.name, model: this.config.model, mode: this.config.mode };
   }
@@ -508,6 +513,7 @@ class OpenAICompatibleProvider implements ProviderAdapter {
       stream: true
     }, request.signal, onToken,
     event => typeof event?.choices?.[0]?.delta?.content === 'string' ? event.choices[0].delta.content : '',
+    event => typeof event?.choices?.[0]?.finish_reason === 'string' && event.choices[0].finish_reason.length > 0,
     event => parseUsage(event?.usage, 'prompt_tokens', 'completion_tokens'));
     return { ...streamed, providerId: this.config.id, providerName: this.config.name, model: this.config.model, mode: this.config.mode };
   }
@@ -712,6 +718,7 @@ export class OllamaProvider implements ProviderAdapter {
       options: { temperature: typeof request.temperature === 'number' ? request.temperature : 0.4, num_predict: Math.min(typeof request.maxTokens === 'number' ? request.maxTokens : 700, this.config.capabilities.maxOutputTokens) }
     }, request.signal, onToken,
     event => typeof event?.message?.content === 'string' ? event.message.content : '',
+    event => event?.done === true,
     event => parseUsage(event, 'prompt_eval_count', 'eval_count'));
     return { ...streamed, providerId: this.config.id, providerName: this.config.name, model: this.config.model, mode: this.config.mode };
   }

@@ -39,7 +39,9 @@ import { AssistantPositionControls } from './AssistantPositionControls';
 import { useAssistantConversations, type AssistantMessageRecord } from '../../services/assistantConversations';
 import { AssistantWorkspaceSidebar } from './AssistantWorkspaceSidebar';
 import { useAssistantVoice } from '../../hooks/useAssistantVoice';
-import { deleteAssistantDocument, uploadAssistantDocument, type AssistantDocumentRef } from '../../services/assistantDocuments';
+import { AssistantTranscriptReview } from './AssistantTranscriptReview';
+import type { AssistantDocumentRef } from '../../services/assistantDocuments';
+import { useAssistantDocuments } from '../../hooks/useAssistantDocuments';
 
 type Message = AssistantMessageRecord;
 
@@ -58,6 +60,7 @@ export const InternsOSAIAssistant: React.FC = () => {
   const [input, setInput] = useState('');
   const [attachment, setAttachment] = useState<AssistantDocumentRef | null>(null);
   const [attachmentError, setAttachmentError] = useState('');
+  const documentLibrary = useAssistantDocuments('interns_os', isOpen);
   const history = useAssistantConversations('interns_os', INTERNS_WELCOME);
   const { messages, setMessages } = history;
   const [isTyping, setIsTyping] = useState(false);
@@ -299,7 +302,7 @@ export const InternsOSAIAssistant: React.FC = () => {
     if (!file) return;
     if (file.size > 8 * 1024 * 1024) { setAttachmentError('Documents must be 8 MB or smaller.'); return; }
     try {
-      const uploaded = await uploadAssistantDocument(file, 'interns_os');
+      const uploaded = await documentLibrary.upload(file);
       setAttachment(uploaded);
       setAttachmentError('');
     } catch (error) {
@@ -308,8 +311,9 @@ export const InternsOSAIAssistant: React.FC = () => {
   };
 
   const removeAttachment = async () => {
-    if (attachment) await deleteAssistantDocument(attachment.id).catch(() => setAttachmentError('The private document could not be deleted from storage.'));
-    setAttachment(null);
+    if (!attachment) return;
+    try { await documentLibrary.remove(attachment.id); setAttachment(null); }
+    catch { setAttachmentError('The private document could not be deleted from storage.'); }
   };
 
   const panelWidth = Math.min(440, viewport.width - (viewport.width < 640 ? 48 : 16));
@@ -427,8 +431,8 @@ export const InternsOSAIAssistant: React.FC = () => {
               </button>
               {isExpanded && <button
                 type="button"
-                disabled={!voice.canLiveVoice}
-                onClick={() => voice.isLiveMode ? voice.stop() : voice.startLive(async transcript => (await submitQuery(transcript)))}
+                disabled={!voice.canLiveVoice && !voice.isLiveMode}
+                onClick={() => voice.isLiveMode ? voice.stop() : voice.startLive(async transcript => (await submitQuery(transcript, attachment ? [attachment.id] : [])))}
                 aria-label={voice.isLiveMode ? 'Stop voice conversation' : 'Start voice conversation'}
                 title={voice.canLiveVoice ? (voice.isLiveMode ? 'Stop voice conversation' : 'Start voice conversation') : voice.speechAvailabilityMessage}
                 className={`p-2 rounded-lg transition-colors disabled:opacity-40 ${voice.isLiveMode ? 'bg-red-600 text-white' : 'text-gray-300 hover:text-white hover:bg-gray-800'}`}
@@ -510,6 +514,7 @@ export const InternsOSAIAssistant: React.FC = () => {
                     <div className="mt-2 pt-1.5 border-t border-gray-700/50 flex flex-wrap items-center justify-between gap-2 text-[10px] text-gray-400">
                       <div className="flex items-center gap-2">
                         {msg.responseMeta?.model && <span>{msg.responseMeta.provider?.name || 'Local'} · {msg.responseMeta.model}</span>}
+                        {msg.responseMeta?.fallbackUsed && <span className="text-amber-300">Fallback provider used</span>}
                         {msg.responseMeta?.usage?.totalTokens && <span>· {msg.responseMeta.usage.totalTokens} tokens</span>}
                       </div>
                       <div className="flex items-center gap-2">
@@ -655,10 +660,14 @@ export const InternsOSAIAssistant: React.FC = () => {
             {attachment && <div className="assistant-attachment-chip"><FileText size={15} /><span>{attachment.name} · processed on server ({attachment.extractedCharacters.toLocaleString()} characters)</span><button type="button" onClick={() => void removeAttachment()} aria-label="Remove attachment"><X size={14} /></button></div>}
             {attachmentError && <p className="assistant-attachment-error" role="status">{attachmentError}</p>}
             {(voice.voiceError || voice.speechAvailabilityMessage) && <p className="assistant-attachment-error" role="status">{voice.voiceError || voice.speechAvailabilityMessage}</p>}
+            {documentLibrary.documents.filter(document => document.status === 'failed').map(document => <p key={document.id} className="assistant-attachment-error" role="status">{document.name}: server processing failed ({document.errorCode || 'unknown error'}).</p>)}
+            {documentLibrary.isUploading && <p className="assistant-transcript-status" role="status">Uploading and processing document securely…</p>}
+            <AssistantTranscriptReview draft={voice.transcriptDraft} isListening={voice.isListening} isProcessing={voice.isProcessingAudio} onDraftChange={voice.setTranscriptDraft} onConfirm={() => void voice.confirmTranscript()} onDiscard={voice.discardTranscript} onCancelRecording={voice.cancelRecording} />
             <div className="flex items-center gap-2">
             <input ref={fileInputRef} type="file" accept=".pdf,.doc,.docx,.txt,.md,.csv,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.webp,.tif,.tiff" className="sr-only" onChange={event => void handleAttachment(event)} aria-label="Attach a supported document" />
-            <button type="button" onClick={() => fileInputRef.current?.click()} aria-label="Attach document" title="Attach TXT, Markdown, or CSV" className="p-2 rounded-xl text-gray-300 hover:text-white hover:bg-gray-800"><Paperclip size={17} /></button>
-            <button type="button" disabled={!voice.canRecordAudio} onClick={() => voice.isListening ? voice.stopRecording() : voice.start(async transcript => { setInput(transcript); return await submitQuery(transcript); })} aria-label={voice.isListening ? 'Stop voice input' : 'Start voice input'} title={voice.canRecordAudio ? 'Record and send audio' : voice.speechAvailabilityMessage} className={`p-2 rounded-xl text-gray-300 hover:text-white hover:bg-gray-800 disabled:opacity-40 ${voice.isListening ? 'text-red-400 animate-pulse' : ''}`}>
+            <button type="button" disabled={documentLibrary.isUploading} onClick={() => fileInputRef.current?.click()} aria-label="Attach document" title="Attach a supported document" className="p-2 rounded-xl text-gray-300 hover:text-white hover:bg-gray-800 disabled:opacity-50"><Paperclip size={17} /></button>
+            {documentLibrary.documents.some(document => document.status === 'ready') && <select aria-label="Choose an uploaded document" value={attachment?.id || ''} onChange={event => setAttachment(documentLibrary.documents.find(document => document.id === event.target.value && document.status === 'ready') || null)} className="max-w-[130px] min-w-0 rounded-lg border border-gray-700 bg-gray-900 px-2 py-2 text-[10px] text-white"><option value="">My documents</option>{documentLibrary.documents.filter(document => document.status === 'ready').map(document => <option key={document.id} value={document.id}>{document.name}</option>)}</select>}
+            <button type="button" disabled={!voice.canRecordAudio || (!voice.isListening && voice.isProcessingAudio)} onClick={() => voice.isListening ? voice.stopRecording() : voice.start(async transcript => { setInput(transcript); return await submitQuery(transcript, attachment ? [attachment.id] : []); })} aria-label={voice.isListening ? 'Stop voice input' : 'Start voice input'} title={voice.canRecordAudio ? 'Record and send audio' : voice.speechAvailabilityMessage} className={`p-2 rounded-xl text-gray-300 hover:text-white hover:bg-gray-800 disabled:opacity-40 ${voice.isListening ? 'text-red-400 animate-pulse' : ''}`}>
               {voice.isListening ? <MicOff size={17} /> : <Mic size={17} />}
             </button>
             <label htmlFor="interns-ai-input" className="sr-only">Ask the Interns OS AI Assistant</label>

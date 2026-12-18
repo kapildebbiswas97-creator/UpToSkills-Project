@@ -34,8 +34,11 @@ import {
 import { useAssistantConversations, type AssistantMessageRecord } from '../../services/assistantConversations';
 import { AssistantWorkspaceSidebar } from '../../components/ai/AssistantWorkspaceSidebar';
 import { useAssistantVoice } from '../../hooks/useAssistantVoice';
-import { deleteAssistantDocument, uploadAssistantDocument, type AssistantDocumentRef } from '../../services/assistantDocuments';
-import { runAssistantAgent, type AssistantAgentRun } from '../../services/assistantAgent';
+import { AssistantTranscriptReview } from '../../components/ai/AssistantTranscriptReview';
+import type { AssistantDocumentRef } from '../../services/assistantDocuments';
+import { useAssistantDocuments } from '../../hooks/useAssistantDocuments';
+import { decideAgentApproval, listAgentApprovals, runAssistantAgent, type AssistantAgentApproval, type AssistantAgentRun } from '../../services/assistantAgent';
+import { db } from '../../services/databaseService';
 
 type ChatMessage = AssistantMessageRecord;
 
@@ -52,10 +55,14 @@ export const InternsAssistantPage: React.FC = () => {
   const [input, setInput] = useState('');
   const [attachment, setAttachment] = useState<AssistantDocumentRef | null>(null);
   const [attachmentError, setAttachmentError] = useState('');
+  const documentLibrary = useAssistantDocuments('interns_os');
   const [loading, setLoading] = useState(false);
   const [agentBusy, setAgentBusy] = useState(false);
   const [agentRun, setAgentRun] = useState<AssistantAgentRun | null>(null);
   const [agentError, setAgentError] = useState('');
+  const [pendingApprovals, setPendingApprovals] = useState<AssistantAgentApproval[]>([]);
+  const [approvalActionId, setApprovalActionId] = useState<string | null>(null);
+  const [approvalError, setApprovalError] = useState('');
   const [isExpanded, setIsExpanded] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -73,6 +80,18 @@ export const InternsAssistantPage: React.FC = () => {
       if (active) setProviderStatus(status);
     });
     return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (db.getActiveSession()?.role !== 'admin') return;
+    let active = true;
+    const refresh = async () => {
+      try { const approvals = await listAgentApprovals(); if (active) { setPendingApprovals(approvals); setApprovalError(''); } }
+      catch (error) { if (active) setApprovalError(error instanceof Error ? error.message : 'Pending approvals could not be loaded.'); }
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 15_000);
+    return () => { active = false; window.clearInterval(timer); };
   }, []);
 
   useEffect(() => {
@@ -118,6 +137,17 @@ export const InternsAssistantPage: React.FC = () => {
     } finally {
       setAgentBusy(false);
     }
+  };
+
+  const handleApprovalDecision = async (approvalId: string, decision: 'approve' | 'reject') => {
+    setApprovalActionId(approvalId);
+    setApprovalError('');
+    try {
+      await decideAgentApproval(approvalId, decision);
+      setPendingApprovals(await listAgentApprovals());
+    } catch (error) {
+      setApprovalError(error instanceof Error ? error.message : 'The approval decision could not be saved.');
+    } finally { setApprovalActionId(null); }
   };
 
   const handleClearChat = () => {
@@ -208,7 +238,7 @@ export const InternsAssistantPage: React.FC = () => {
     if (!file) return;
     if (file.size > 8 * 1024 * 1024) { setAttachmentError('Documents must be 8 MB or smaller.'); return; }
     try {
-      const uploaded = await uploadAssistantDocument(file, 'interns_os');
+      const uploaded = await documentLibrary.upload(file);
       setAttachment(uploaded);
       setAttachmentError('');
     } catch (error) {
@@ -217,8 +247,9 @@ export const InternsAssistantPage: React.FC = () => {
   };
 
   const removeAttachment = async () => {
-    if (attachment) await deleteAssistantDocument(attachment.id).catch(() => setAttachmentError('The private document could not be deleted from storage.'));
-    setAttachment(null);
+    if (!attachment) return;
+    try { await documentLibrary.remove(attachment.id); setAttachment(null); }
+    catch { setAttachmentError('The private document could not be deleted from storage.'); }
   };
 
   const samplePrompts = [
@@ -285,7 +316,7 @@ export const InternsAssistantPage: React.FC = () => {
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
             Clear Chat
           </Button>
-          {isExpanded && <button type="button" disabled={!voice.canLiveVoice} onClick={() => voice.isLiveMode ? voice.stop() : voice.startLive(async transcript => (await submitQuery(transcript)))} aria-label={voice.isLiveMode ? 'Stop voice conversation' : 'Start voice conversation'} title={voice.canLiveVoice ? 'Start live voice conversation' : voice.speechAvailabilityMessage} className={`p-2 rounded-lg disabled:opacity-40 ${voice.isLiveMode ? 'bg-red-600 text-white' : 'text-slate-300 hover:bg-slate-800'}`}>{voice.isLiveMode ? <MicOff size={17} /> : <Mic size={17} />}</button>}
+          {isExpanded && <button type="button" disabled={!voice.canLiveVoice && !voice.isLiveMode} onClick={() => voice.isLiveMode ? voice.stop() : voice.startLive(async transcript => (await submitQuery(transcript, attachment ? [attachment.id] : [])))} aria-label={voice.isLiveMode ? 'Stop voice conversation' : 'Start voice conversation'} title={voice.canLiveVoice ? 'Start live voice conversation' : voice.speechAvailabilityMessage} className={`p-2 rounded-lg disabled:opacity-40 ${voice.isLiveMode ? 'bg-red-600 text-white' : 'text-slate-300 hover:bg-slate-800'}`}>{voice.isLiveMode ? <MicOff size={17} /> : <Mic size={17} />}</button>}
           {voice.isSpeaking && <button type="button" onClick={voice.isPaused ? voice.resumePlayback : voice.pausePlayback} aria-label={voice.isPaused ? 'Resume audio playback' : 'Pause audio playback'} className="p-2 rounded-lg text-slate-300 hover:bg-slate-800">{voice.isPaused ? <Play size={17} /> : <Pause size={17} />}</button>}
           {voice.isSpeaking && <button type="button" onClick={voice.stop} aria-label="Stop audio playback" className="p-2 rounded-lg text-slate-300 hover:bg-slate-800"><VolumeX size={17} /></button>}
         </div>
@@ -359,7 +390,7 @@ export const InternsAssistantPage: React.FC = () => {
                 <div className="mt-2 pt-1.5 border-t border-slate-700/50 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400">
                   <span>
                     {msg.timestamp}
-                    {msg.responseMeta?.model ? ` · ${msg.responseMeta.provider?.name || 'Local'} (${msg.responseMeta.model})` : ''}
+                    {msg.responseMeta?.model ? ` · ${msg.responseMeta.provider?.name || 'Local'} (${msg.responseMeta.model})` : ''}{msg.responseMeta?.fallbackUsed ? ' · fallback provider used' : ''}
                     {msg.responseMeta?.usage?.totalTokens ? ` · ${msg.responseMeta.usage.totalTokens} tokens` : ''}
                   </span>
                   {msg.sender === 'assistant' && msg.id !== 'interns-page-welcome' && (
@@ -419,17 +450,37 @@ export const InternsAssistantPage: React.FC = () => {
         </div>
 
         <form onSubmit={handleSend} className="assistant-route-composer p-3 sm:p-4 bg-slate-950 border-t border-slate-800 flex flex-col gap-2 sm:gap-3">
+          {db.getActiveSession()?.role === 'admin' && pendingApprovals.length > 0 && <section className="rounded-xl border border-amber-400/50 bg-amber-950/40 p-3 text-xs text-amber-50" aria-label="Pending agent approvals">
+            <h2 className="font-semibold">Protected actions awaiting your approval</h2>
+            <div className="mt-2 space-y-3">{pendingApprovals.map(approval => <article key={approval.id} className="rounded-lg border border-amber-300/30 p-3">
+              <p><strong>Requested by:</strong> {approval.requester_name} ({approval.requester_email})</p>
+              <p className="mt-1"><strong>Objective:</strong> {approval.objective}</p>
+              <p className="mt-1"><strong>Action:</strong> {approval.tool_name}</p>
+              <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-all rounded bg-black/30 p-2">{JSON.stringify(approval.arguments, null, 2)}</pre>
+              <p className="mt-1">{approval.consequences}</p>
+              <p className="mt-1 text-amber-200">Expires {new Date(approval.expires_at).toLocaleString()}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button variant="primary" type="button" disabled={approvalActionId === approval.id} onClick={() => void handleApprovalDecision(approval.id, 'approve')} className="text-xs">Approve exact action</Button>
+                <Button variant="secondary" type="button" disabled={approvalActionId === approval.id} onClick={() => void handleApprovalDecision(approval.id, 'reject')} className="text-xs">Reject</Button>
+              </div>
+            </article>)}</div>
+          </section>}
+          {approvalError && <p className="assistant-attachment-error" role="status">{approvalError}</p>}
           {(agentError || agentRun) && <div className="rounded-xl border border-slate-700 bg-slate-900/80 p-3 text-xs text-slate-200" role="status">
             {agentError && <p className="text-rose-300">{agentError}</p>}
-            {agentRun && <><p className="font-semibold">Task run: {agentRun.status.replace('_', ' ')}</p><p className="mt-1 text-slate-300">{agentRun.plan.summary}</p><ul className="mt-2 space-y-1">{agentRun.journal.map(item => <li key={item.stepId}>{item.tool}: {item.status}{typeof item.recordCount === 'number' ? ` (${item.recordCount} records read)` : ''}{item.error ? ` — ${item.error}` : ''}</li>)}</ul>{agentRun.status === 'completed' && <p className="mt-2 text-emerald-300">Read-only task completed from your authorized records. No account changes were made.</p>}</>}
+            {agentRun && <><p className="font-semibold">Task run: {agentRun.status.replace('_', ' ')}</p><p className="mt-1 text-slate-300">{agentRun.plan.summary}</p><ul className="mt-2 space-y-1">{agentRun.journal.map(item => <li key={item.stepId}>{item.tool}: {item.status}{typeof item.recordCount === 'number' ? ` (${item.recordCount} records read)` : ''}{item.error ? ` — ${item.error}` : ''}</li>)}</ul>{agentRun.approval && <div className="mt-2 rounded border border-amber-400/50 bg-amber-950/30 p-2 text-amber-100"><p>Waiting for an administrator to review {agentRun.approval.tool}.</p><pre className="mt-1 whitespace-pre-wrap break-all">{JSON.stringify(agentRun.approval.arguments, null, 2)}</pre><p className="mt-1">{agentRun.approval.consequences}</p></div>}{agentRun.status === 'completed' && <p className="mt-2 text-emerald-300">Task completed from the execution journal.</p>}</>}
           </div>}
           {attachment && <div className="assistant-attachment-chip"><FileText size={15} /><span>{attachment.name} · processed on server ({attachment.extractedCharacters.toLocaleString()} characters)</span><button type="button" onClick={() => void removeAttachment()} aria-label="Remove attachment">×</button></div>}
           {attachmentError && <p className="assistant-attachment-error" role="status">{attachmentError}</p>}
+          {documentLibrary.documents.filter(document => document.status === 'failed').map(document => <p key={document.id} className="assistant-attachment-error" role="status">{document.name}: server processing failed ({document.errorCode || 'unknown error'}).</p>)}
+          {documentLibrary.isUploading && <p className="assistant-transcript-status" role="status">Uploading and processing document securely…</p>}
+          <AssistantTranscriptReview draft={voice.transcriptDraft} isListening={voice.isListening} isProcessing={voice.isProcessingAudio} onDraftChange={voice.setTranscriptDraft} onConfirm={() => void voice.confirmTranscript()} onDiscard={voice.discardTranscript} onCancelRecording={voice.cancelRecording} />
           <div className="flex gap-2 sm:gap-3 min-w-0">
           <input ref={fileInputRef} type="file" accept=".pdf,.doc,.docx,.txt,.md,.csv,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.webp,.tif,.tiff" className="sr-only" onChange={event => void handleAttachment(event)} aria-label="Attach a supported document" />
-          <button type="button" onClick={() => fileInputRef.current?.click()} aria-label="Attach document" title="Attach a supported document" className="shrink-0 p-2 rounded-xl text-slate-300 hover:bg-slate-800"><Paperclip size={17} /></button>
+          <button type="button" disabled={documentLibrary.isUploading} onClick={() => fileInputRef.current?.click()} aria-label="Attach document" title="Attach a supported document" className="shrink-0 p-2 rounded-xl text-slate-300 hover:bg-slate-800 disabled:opacity-50"><Paperclip size={17} /></button>
+          {documentLibrary.documents.some(document => document.status === 'ready') && <select aria-label="Choose an uploaded document" value={attachment?.id || ''} onChange={event => setAttachment(documentLibrary.documents.find(document => document.id === event.target.value && document.status === 'ready') || null)} className="max-w-[130px] min-w-0 rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-[10px] text-white"><option value="">My documents</option>{documentLibrary.documents.filter(document => document.status === 'ready').map(document => <option key={document.id} value={document.id}>{document.name}</option>)}</select>}
           <label htmlFor="interns-page-ai-input" className="sr-only">Ask Interns OS Assistant</label>
-          <button type="button" disabled={!voice.canRecordAudio} onClick={() => voice.isListening ? voice.stopRecording() : voice.start(async transcript => { setInput(transcript); return await submitQuery(transcript); })} aria-label={voice.isListening ? 'Stop voice input' : 'Start voice input'} title={voice.canRecordAudio ? 'Record and send audio' : voice.speechAvailabilityMessage} className={`shrink-0 p-2 rounded-xl text-slate-300 hover:bg-slate-800 disabled:opacity-40 ${voice.isListening ? 'text-red-400 animate-pulse' : ''}`}>{voice.isListening ? <MicOff size={17} /> : <Mic size={17} />}</button>
+          <button type="button" disabled={!voice.canRecordAudio || (!voice.isListening && voice.isProcessingAudio)} onClick={() => voice.isListening ? voice.stopRecording() : voice.start(async transcript => { setInput(transcript); return await submitQuery(transcript, attachment ? [attachment.id] : []); })} aria-label={voice.isListening ? 'Stop voice input' : 'Start voice input'} title={voice.canRecordAudio ? 'Record and send audio' : voice.speechAvailabilityMessage} className={`shrink-0 p-2 rounded-xl text-slate-300 hover:bg-slate-800 disabled:opacity-40 ${voice.isListening ? 'text-red-400 animate-pulse' : ''}`}>{voice.isListening ? <MicOff size={17} /> : <Mic size={17} />}</button>
           <input
             id="interns-page-ai-input"
             type="text"

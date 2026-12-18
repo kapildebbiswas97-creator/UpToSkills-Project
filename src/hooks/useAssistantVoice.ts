@@ -13,6 +13,7 @@ export function useAssistantVoice(scope: AssistantScope = 'public') {
   const [isPaused, setIsPaused] = useState(false);
   const [isLiveMode, setIsLiveMode] = useState(false);
   const [recordingDurationMs, setRecordingDurationMs] = useState(0);
+  const [transcriptDraft, setTranscriptDraft] = useState('');
   const [voiceError, setVoiceError] = useState('');
   const [audioStatus, setAudioStatus] = useState<AssistantAudioStatus | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -71,7 +72,6 @@ export function useAssistantVoice(scope: AssistantScope = 'public') {
     setIsListening(false);
     setIsProcessingAudio(false);
     releaseAudio();
-    window.speechSynthesis?.cancel();
     setIsSpeaking(false);
     setIsPaused(false);
   }, [finishRecording, releaseAudio]);
@@ -98,27 +98,18 @@ export function useAssistantVoice(scope: AssistantScope = 'public') {
         return;
       }
     }
-    if (!('speechSynthesis' in window)) { setVoiceError('Speech synthesis is unavailable. Text chat remains available.'); return; }
-    setVoiceError('Server speech synthesis is not configured; using browser speech output.');
-    await new Promise<void>(resolve => {
-      const utterance = new SpeechSynthesisUtterance(text.slice(0, 5_000));
-      utterance.onstart = () => { setIsSpeaking(true); setIsPaused(false); };
-      utterance.onend = () => { setIsSpeaking(false); setIsPaused(false); resolve(); };
-      utterance.onerror = () => { setIsSpeaking(false); setIsPaused(false); resolve(); };
-      window.speechSynthesis.cancel();
-      window.speechSynthesis.speak(utterance);
-    });
+    setVoiceError('Server speech synthesis is not configured. Assistant audio playback is unavailable; text chat remains available.');
   }, [audioStatus?.synthesisConfigured, releaseAudio, scope]);
 
   const pausePlayback = useCallback(() => {
     if (audioRef.current) audioRef.current.pause();
-    else window.speechSynthesis?.pause();
+    else return;
     setIsPaused(true);
   }, []);
 
   const resumePlayback = useCallback(() => {
     if (audioRef.current) void audioRef.current.play().catch(() => setVoiceError('Audio playback could not resume.'));
-    else window.speechSynthesis?.resume();
+    else return;
     setIsPaused(false);
   }, []);
 
@@ -129,6 +120,7 @@ export function useAssistantVoice(scope: AssistantScope = 'public') {
     handlerRef.current = handler;
     liveRef.current = live;
     setIsLiveMode(live);
+    setTranscriptDraft('');
     setVoiceError('');
     setRecordingDurationMs(0);
     let media: MediaStream;
@@ -178,8 +170,12 @@ export function useAssistantVoice(scope: AssistantScope = 'public') {
           const transcript = await transcribeAssistantAudio(blob, scope, controller.signal);
           if (controller.signal.aborted) return;
           setVoiceError('');
-          const answer = await handlerRef.current?.(transcript);
-          if (answer && !controller.signal.aborted) await speak(answer);
+          if (liveRef.current) {
+            const answer = await handlerRef.current?.(transcript);
+            if (answer && !controller.signal.aborted) await speak(answer);
+          } else {
+            setTranscriptDraft(transcript);
+          }
         } catch (error) {
           if (!controller.signal.aborted) setVoiceError(error instanceof Error ? error.message : 'Audio transcription failed.');
         } finally {
@@ -206,6 +202,34 @@ export function useAssistantVoice(scope: AssistantScope = 'public') {
   const start = useCallback((handler: TranscriptHandler) => startRecording(handler, false), [startRecording]);
   const startLive = useCallback((handler: TranscriptHandler) => startRecording(handler, true), [startRecording]);
   const stopRecording = useCallback(() => finishRecording(), [finishRecording]);
+  const cancelRecording = useCallback(() => {
+    if (recorderRef.current && recorderRef.current.state !== 'inactive') discardRecordingRef.current = true;
+    liveRef.current = false;
+    setIsLiveMode(false);
+    transcriptionAbortRef.current?.abort();
+    finishRecording();
+    mediaStreamRef.current?.getTracks().forEach(track => track.stop());
+    mediaStreamRef.current = null;
+    setIsListening(false);
+    setIsProcessingAudio(false);
+    setVoiceError('');
+  }, [finishRecording]);
+  const confirmTranscript = useCallback(async () => {
+    const transcript = transcriptDraft.trim();
+    if (!transcript || !handlerRef.current) return;
+    setIsProcessingAudio(true);
+    setVoiceError('');
+    try {
+      const answer = await handlerRef.current(transcript);
+      setTranscriptDraft('');
+      if (answer && audioStatus?.synthesisConfigured) await speak(answer);
+    } catch (error) {
+      setVoiceError(error instanceof Error ? error.message : 'The transcript could not be sent. You can edit it and retry.');
+    } finally {
+      setIsProcessingAudio(false);
+    }
+  }, [audioStatus?.synthesisConfigured, speak, transcriptDraft]);
+  const discardTranscript = useCallback(() => { setTranscriptDraft(''); setVoiceError(''); }, []);
 
   useEffect(() => () => {
     liveRef.current = false;
@@ -215,12 +239,12 @@ export function useAssistantVoice(scope: AssistantScope = 'public') {
     mediaStreamRef.current?.getTracks().forEach(track => track.stop());
     transcriptionAbortRef.current?.abort();
     if (audioObjectUrlRef.current) URL.revokeObjectURL(audioObjectUrlRef.current);
-    window.speechSynthesis?.cancel();
   }, []);
 
   return {
     supported, canRecordAudio, canLiveVoice, speechAvailabilityMessage, audioStatus,
-    isListening, isProcessingAudio, recordingDurationMs, isSpeaking, isPaused, isLiveMode, voiceError,
+    isListening, isProcessingAudio, recordingDurationMs, transcriptDraft, setTranscriptDraft, confirmTranscript, discardTranscript, cancelRecording,
+    isSpeaking, isPaused, isLiveMode, voiceError,
     start, startRecording: (handler: TranscriptHandler) => startRecording(handler, false),
     startLive, stopRecording, speak, pausePlayback, resumePlayback, stop
   };

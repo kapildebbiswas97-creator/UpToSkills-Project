@@ -238,11 +238,18 @@ CREATE TABLE IF NOT EXISTS agent_approval_requests (
     tool_name VARCHAR(100) NOT NULL,
     arguments JSONB NOT NULL DEFAULT '{}'::jsonb,
     status VARCHAR(16) NOT NULL CHECK (status IN ('pending', 'approved', 'rejected', 'expired')),
+    payload_hash VARCHAR(64) NOT NULL,
+    decided_by VARCHAR(64) REFERENCES users(id) ON DELETE SET NULL,
     expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
     decided_at TIMESTAMP WITH TIME ZONE,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+ALTER TABLE agent_approval_requests ADD COLUMN IF NOT EXISTS payload_hash VARCHAR(64);
+ALTER TABLE agent_approval_requests ADD COLUMN IF NOT EXISTS decided_by VARCHAR(64) REFERENCES users(id) ON DELETE SET NULL;
+UPDATE agent_approval_requests SET payload_hash = 'legacy-invalid' WHERE payload_hash IS NULL;
+ALTER TABLE agent_approval_requests ALTER COLUMN payload_hash SET NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_agent_approvals_owner_status ON agent_approval_requests(owner_id, status, expires_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_approvals_run_tool_unique ON agent_approval_requests(run_id, tool_name);
 
 -- Demo/prototype account purge removed from automatic migrations for production safety.
 -- If a development database must be reset, use the documented manual procedure in
