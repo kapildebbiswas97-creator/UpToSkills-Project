@@ -14,7 +14,8 @@ import {
   RefreshCw,
   Cpu,
   GripVertical,
-  LocateFixed
+  LocateFixed,
+  Move
 } from 'lucide-react';
 import type { RagResponse, ConversationMessage } from '../../types';
 import { BrandLogo } from '../common/BrandLogo';
@@ -23,6 +24,7 @@ import { aiProvider } from '../../services/aiProvider';
 import { sanitizeHttpUrl } from '../../services/runtimeConfig';
 import { useDraggableAssistant } from '../../hooks/useDraggableAssistant';
 import { isAssistantProgressiveRevealEnabled } from '../../services/assistantReveal';
+import { AssistantPositionControls } from './AssistantPositionControls';
 
 interface Message {
   id: string;
@@ -38,6 +40,7 @@ interface Message {
 
 export const InternsOSAIAssistant: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
+  const [showPositionControls, setShowPositionControls] = useState(false);
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<Message[]>([
     {
@@ -265,8 +268,8 @@ export const InternsOSAIAssistant: React.FC = () => {
     await submitQuery(input);
   };
 
-  const panelWidth = Math.min(440, viewport.width - 16);
-  const panelHeight = Math.min(560, viewport.height - 88);
+  const panelWidth = Math.min(440, viewport.width - (viewport.width < 640 ? 48 : 16));
+  const panelHeight = Math.min(560, viewport.height - 80);
   const panelMargin = 8;
   let baseLeft = 0;
   let baseTop = 0;
@@ -310,7 +313,7 @@ export const InternsOSAIAssistant: React.FC = () => {
         <div
           role="dialog"
           aria-label="Interns OS Workflow Assistant"
-          className="w-[calc(100vw-1rem)] sm:w-[440px] max-w-[min(440px,calc(100vw-1rem))] h-[min(560px,calc(100dvh-5.5rem))] rounded-2xl bg-[#1f2937] border border-gray-700 shadow-2xl flex flex-col overflow-hidden"
+          className="w-[calc(100vw-3rem)] sm:w-[440px] max-w-[min(440px,calc(100vw-3rem))] h-[min(560px,calc(100dvh-5rem))] rounded-2xl bg-[#1f2937] border border-gray-700 shadow-2xl flex flex-col overflow-hidden"
           style={{ transform: `translate(${panelOffsetX}px, ${panelOffsetY}px)` }}
         >
           <div className="bg-gradient-to-r from-orange-950 via-gray-900 to-[#1f2937] p-3.5 sm:p-4 border-b border-gray-700 flex items-center justify-between gap-2">
@@ -325,7 +328,7 @@ export const InternsOSAIAssistant: React.FC = () => {
               >
                 <GripVertical className="w-4 h-4" aria-hidden="true" />
               </button>
-              <BrandLogo className="w-[96px] shrink-0 rounded" />
+              <BrandLogo className="w-[72px] sm:w-[88px] shrink-0 rounded" />
               <div className="min-w-0">
                 <div className="text-sm font-bold text-white flex items-center gap-1.5 truncate">
                   <span className="truncate">Interns OS Guide</span>
@@ -339,6 +342,17 @@ export const InternsOSAIAssistant: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowPositionControls(value => !value)}
+                aria-expanded={showPositionControls}
+                aria-controls="interns-assistant-position-controls"
+                title="Choose assistant position"
+                aria-label="Choose assistant position"
+                className="p-2 rounded-lg text-gray-300 hover:text-white hover:bg-gray-800 transition-colors"
+              >
+                <Move className="w-4 h-4" aria-hidden="true" />
+              </button>
               <button
                 type="button"
                 onClick={drag.resetPosition}
@@ -367,6 +381,14 @@ export const InternsOSAIAssistant: React.FC = () => {
               </button>
             </div>
           </div>
+
+          {showPositionControls && (
+            <AssistantPositionControls
+              id="interns-assistant-position-controls"
+              onSelect={drag.setPreset}
+              onClose={() => setShowPositionControls(false)}
+            />
+          )}
 
           <div
             ref={conversationRef}

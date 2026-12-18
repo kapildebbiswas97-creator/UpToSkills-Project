@@ -4,6 +4,7 @@ import {
   ASSISTANT_MIN_MARGIN,
   clampAssistantPosition,
   defaultAssistantPosition,
+  positionForPreset,
   parseAssistantPosition,
   readStoredAssistantPosition,
   storeAssistantPosition,
@@ -27,6 +28,16 @@ describe('movable assistant position', () => {
     const clamped = clampAssistantPosition({ left: -100, top: 10_000 }, { width: 1000, height: 700 }, { width: 300, height: 200 });
     expect(clamped.left).toBe(ASSISTANT_MIN_MARGIN);
     expect(clamped.top).toBe(700 - 200 - ASSISTANT_MIN_MARGIN);
+  });
+
+  it('places the assistant at each corner or in the viewport centre', () => {
+    const viewport = { width: 1280, height: 800 };
+    const element = { width: 400, height: 500 };
+    expect(positionForPreset('top-left', viewport, element)).toEqual({ left: 16, top: 16 });
+    expect(positionForPreset('top-right', viewport, element)).toEqual({ left: 864, top: 16 });
+    expect(positionForPreset('center', viewport, element)).toEqual({ left: 440, top: 150 });
+    expect(positionForPreset('bottom-left', viewport, element)).toEqual({ left: 16, top: 284 });
+    expect(positionForPreset('bottom-right', viewport, element)).toEqual({ left: 864, top: 284 });
   });
 
   it('keeps a minimum margin when the widget is larger than the viewport', () => {

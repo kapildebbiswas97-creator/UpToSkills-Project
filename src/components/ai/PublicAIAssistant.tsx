@@ -14,7 +14,8 @@ import {
   Square,
   RefreshCw,
   GripVertical,
-  LocateFixed
+  LocateFixed,
+  Move
 } from 'lucide-react';
 import { aiProvider } from '../../services/aiProvider';
 import { useDraggableAssistant } from '../../hooks/useDraggableAssistant';
@@ -22,6 +23,7 @@ import { isAssistantProgressiveRevealEnabled } from '../../services/assistantRev
 import type { RagResponse, ConversationMessage } from '../../types';
 import { BrandLogo } from '../common/BrandLogo';
 import { SafeMarkdownRenderer } from './SafeMarkdownRenderer';
+import { AssistantPositionControls } from './AssistantPositionControls';
 import { sanitizeHttpUrl } from '../../services/runtimeConfig';
 
 interface Message {
@@ -38,6 +40,7 @@ interface Message {
 
 export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initiallyOpen = false }) => {
   const [isOpen, setIsOpen] = useState(initiallyOpen);
+  const [showPositionControls, setShowPositionControls] = useState(false);
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<Message[]>([
     {
@@ -53,6 +56,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const conversationRef = useRef<HTMLDivElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const requestSequenceRef = useRef(0);
   const launcherRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const drag = useDraggableAssistant({ scope: 'public' });
@@ -122,6 +126,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
   }, [messages, isTyping, isOpen]);
 
   const handleReset = () => {
+    requestSequenceRef.current += 1;
     abortControllerRef.current?.abort();
     cancelReveal();
     setIsTyping(false);
@@ -221,11 +226,13 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
     setIsTyping(true);
 
     const controller = new AbortController();
+    const requestSequence = ++requestSequenceRef.current;
     abortControllerRef.current = controller;
 
     try {
       const { publicRagService } = await import('../../services/publicRagService');
       const ragResult = await publicRagService.queryAsync(query, currentHistory, { signal: controller.signal });
+      if (requestSequence !== requestSequenceRef.current) return;
       const assistantId = String(Date.now() + 1);
       const assistantMsg: Message = {
         id: assistantId,
@@ -242,6 +249,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
         revealMessage(assistantId, ragResult.answer);
       }
     } catch (err) {
+      if (requestSequence !== requestSequenceRef.current) return;
       if (controller.signal.aborted) {
         setMessages(prev => [...prev, {
           id: String(Date.now() + 1),
@@ -272,8 +280,10 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
         }
       }
     } finally {
-      abortControllerRef.current = null;
-      setIsTyping(false);
+      if (requestSequence === requestSequenceRef.current) {
+        abortControllerRef.current = null;
+        setIsTyping(false);
+      }
     }
   };
 
@@ -282,8 +292,8 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
     await submitQuery(input);
   };
 
-  const panelWidth = Math.min(430, viewport.width - 16);
-  const panelHeight = Math.min(560, viewport.height - 88);
+  const panelWidth = Math.min(430, viewport.width - (viewport.width < 640 ? 48 : 16));
+  const panelHeight = Math.min(560, viewport.height - 80);
   const panelMargin = 8;
   let baseLeft = 0;
   let baseTop = 0;
@@ -327,7 +337,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
         <div
           role="dialog"
           aria-label="UpToSkills AI Assistant"
-          className="w-[calc(100vw-1rem)] sm:w-[430px] max-w-[min(430px,calc(100vw-1rem))] h-[min(560px,calc(100dvh-5.5rem))] rounded-2xl bg-[#1f2937] border border-gray-700 shadow-2xl flex flex-col overflow-hidden"
+          className="w-[calc(100vw-3rem)] sm:w-[430px] max-w-[min(430px,calc(100vw-3rem))] h-[min(560px,calc(100dvh-5rem))] rounded-2xl bg-[#1f2937] border border-gray-700 shadow-2xl flex flex-col overflow-hidden"
           style={{ transform: `translate(${panelOffsetX}px, ${panelOffsetY}px)` }}
         >
           <div className="bg-gradient-to-r from-gray-900 via-blue-950/60 to-gray-900 p-3.5 sm:p-4 border-b border-gray-700 flex items-center justify-between gap-2">
@@ -342,7 +352,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
               >
                 <GripVertical className="w-4 h-4" aria-hidden="true" />
               </button>
-              <BrandLogo className="w-[96px] shrink-0 rounded" />
+              <BrandLogo className="w-[72px] sm:w-[88px] shrink-0 rounded" />
               <div className="min-w-0">
                 <div className="text-sm font-bold text-white flex items-center gap-1.5 truncate">
                   <span className="truncate">UpToSkills AI</span>
@@ -356,6 +366,17 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowPositionControls(value => !value)}
+                aria-expanded={showPositionControls}
+                aria-controls="public-assistant-position-controls"
+                title="Choose assistant position"
+                aria-label="Choose assistant position"
+                className="p-2 rounded-lg text-gray-300 hover:text-white hover:bg-gray-800 transition-colors"
+              >
+                <Move className="w-4 h-4" aria-hidden="true" />
+              </button>
               <button
                 type="button"
                 onClick={drag.resetPosition}
@@ -384,6 +405,14 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
               </button>
             </div>
           </div>
+
+          {showPositionControls && (
+            <AssistantPositionControls
+              id="public-assistant-position-controls"
+              onSelect={drag.setPreset}
+              onClose={() => setShowPositionControls(false)}
+            />
+          )}
 
           <div
             ref={conversationRef}
