@@ -27,11 +27,15 @@ import {
   Volume2,
   VolumeX,
   Pause,
-  Play
+  Play,
+  Paperclip,
+  FileText
 } from 'lucide-react';
 import { useAssistantConversations, type AssistantMessageRecord } from '../../services/assistantConversations';
 import { AssistantWorkspaceSidebar } from '../../components/ai/AssistantWorkspaceSidebar';
 import { useAssistantVoice } from '../../hooks/useAssistantVoice';
+import { deleteAssistantDocument, uploadAssistantDocument, type AssistantDocumentRef } from '../../services/assistantDocuments';
+import { runAssistantAgent, type AssistantAgentRun } from '../../services/assistantAgent';
 
 type ChatMessage = AssistantMessageRecord;
 
@@ -46,16 +50,22 @@ export const InternsAssistantPage: React.FC = () => {
   const history = useAssistantConversations('interns_os', INTERNS_PAGE_WELCOME);
   const { messages, setMessages } = history;
   const [input, setInput] = useState('');
+  const [attachment, setAttachment] = useState<AssistantDocumentRef | null>(null);
+  const [attachmentError, setAttachmentError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [agentBusy, setAgentBusy] = useState(false);
+  const [agentRun, setAgentRun] = useState<AssistantAgentRun | null>(null);
+  const [agentError, setAgentError] = useState('');
   const [isExpanded, setIsExpanded] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [providerStatus, setProviderStatus] = useState(() => aiProvider.getStatus());
-  const voice = useAssistantVoice();
+  const voice = useAssistantVoice('interns_os');
   const abortControllerRef = useRef<AbortController | null>(null);
   const requestSequenceRef = useRef(0);
   const endRef = useRef<HTMLDivElement>(null);
   const expandedButtonRef = useRef<HTMLButtonElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -95,6 +105,21 @@ export const InternsAssistantPage: React.FC = () => {
     voice.stop();
   };
 
+  const handleRunAgent = async () => {
+    const objective = input.trim();
+    if (!objective || agentBusy) return;
+    setAgentBusy(true);
+    setAgentError('');
+    setAgentRun(null);
+    try {
+      setAgentRun(await runAssistantAgent(objective));
+    } catch (error) {
+      setAgentError(error instanceof Error ? error.message : 'The agent run could not be completed.');
+    } finally {
+      setAgentBusy(false);
+    }
+  };
+
   const handleClearChat = () => {
     requestSequenceRef.current += 1;
     handleStop();
@@ -102,7 +127,7 @@ export const InternsAssistantPage: React.FC = () => {
     history.startNew();
   };
 
-  const submitQuery = async (queryText: string): Promise<string | void> => {
+  const submitQuery = async (queryText: string, documentIds: string[] = []): Promise<string | void> => {
     const query = queryText.trim();
     if (!query || loading) return;
 
@@ -119,6 +144,7 @@ export const InternsAssistantPage: React.FC = () => {
 
     const controller = new AbortController();
     const requestSequence = ++requestSequenceRef.current;
+    const streamingMessageId = `stream-${requestSequence}`;
     abortControllerRef.current = controller;
 
     try {
@@ -126,7 +152,16 @@ export const InternsAssistantPage: React.FC = () => {
       const history = messages.map(m => ({ role: m.sender, content: m.text }));
       let response;
       try {
-        response = await internsRagService.queryAsync(query, history, { signal: controller.signal });
+        response = await internsRagService.queryAsync(query, history, {
+          signal: controller.signal,
+          documentIds,
+          onToken: token => setMessages(prev => {
+            const current = prev.find(message => message.id === streamingMessageId);
+            if (current) return prev.map(message => message.id === streamingMessageId ? { ...message, text: message.text + token } : message);
+            return [...prev, { id: streamingMessageId, sender: 'assistant', text: token, timestamp: 'Streaming…' }];
+          }),
+          onStreamReset: () => setMessages(prev => prev.filter(message => message.id !== streamingMessageId))
+        });
       } catch (err) {
         if (controller.signal.aborted) throw err;
         response = internsRagService.query(query, history);
@@ -139,12 +174,12 @@ export const InternsAssistantPage: React.FC = () => {
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         responseMeta: response
       };
-      setMessages(prev => [...prev, assistantMsg]);
+      setMessages(prev => [...prev.filter(message => message.id !== streamingMessageId), assistantMsg]);
       return response.answer;
     } catch {
       if (requestSequence !== requestSequenceRef.current) return;
       setMessages(prev => [
-        ...prev,
+        ...prev.filter(message => message.id !== streamingMessageId),
         {
           id: `msg-${Date.now() + 1}`,
           sender: 'assistant',
@@ -163,7 +198,27 @@ export const InternsAssistantPage: React.FC = () => {
 
   const handleSend = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    await submitQuery(input);
+    const query = attachment ? (input.trim() || `Summarize the uploaded document ${attachment.name}.`) : input;
+    await submitQuery(query, attachment ? [attachment.id] : []);
+  };
+
+  const handleAttachment = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (file.size > 8 * 1024 * 1024) { setAttachmentError('Documents must be 8 MB or smaller.'); return; }
+    try {
+      const uploaded = await uploadAssistantDocument(file, 'interns_os');
+      setAttachment(uploaded);
+      setAttachmentError('');
+    } catch (error) {
+      setAttachmentError(error instanceof Error ? error.message : 'The document could not be uploaded or processed.');
+    }
+  };
+
+  const removeAttachment = async () => {
+    if (attachment) await deleteAssistantDocument(attachment.id).catch(() => setAttachmentError('The private document could not be deleted from storage.'));
+    setAttachment(null);
   };
 
   const samplePrompts = [
@@ -218,7 +273,7 @@ export const InternsAssistantPage: React.FC = () => {
             Automated internal guidance for onboarding, task workflows, attendance tracking, and platform policies.
           </p>
           {(voice.isListening || loading || voice.isSpeaking) && <p className="assistant-voice-state mt-2" role="status">{voice.isListening ? 'Listening' : loading ? 'Processing' : voice.isPaused ? 'Audio paused' : 'Speaking'}</p>}
-          {voice.voiceError && <p className="assistant-attachment-error mt-2" role="status">{voice.voiceError}</p>}
+          {(voice.voiceError || voice.speechAvailabilityMessage) && <p className="assistant-attachment-error mt-2" role="status">{voice.voiceError || voice.speechAvailabilityMessage}</p>}
         </div>
         <div className="flex items-center gap-2">
           {isExpanded && <button type="button" onClick={() => setIsSidebarOpen(value => !value)} aria-label="Toggle conversation navigation" className="assistant-workspace-menu"><Menu size={18} /></button>}
@@ -230,7 +285,7 @@ export const InternsAssistantPage: React.FC = () => {
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
             Clear Chat
           </Button>
-          {isExpanded && <button type="button" disabled={!voice.supported} onClick={() => voice.isLiveMode ? voice.stop() : voice.startLive(async transcript => (await submitQuery(transcript)))} aria-label={voice.isLiveMode ? 'Stop voice conversation' : 'Start voice conversation'} title={voice.supported ? 'Start live voice conversation' : 'Voice input is unavailable in this browser'} className={`p-2 rounded-lg disabled:opacity-40 ${voice.isLiveMode ? 'bg-red-600 text-white' : 'text-slate-300 hover:bg-slate-800'}`}>{voice.isLiveMode ? <MicOff size={17} /> : <Mic size={17} />}</button>}
+          {isExpanded && <button type="button" disabled={!voice.canLiveVoice} onClick={() => voice.isLiveMode ? voice.stop() : voice.startLive(async transcript => (await submitQuery(transcript)))} aria-label={voice.isLiveMode ? 'Stop voice conversation' : 'Start voice conversation'} title={voice.canLiveVoice ? 'Start live voice conversation' : voice.speechAvailabilityMessage} className={`p-2 rounded-lg disabled:opacity-40 ${voice.isLiveMode ? 'bg-red-600 text-white' : 'text-slate-300 hover:bg-slate-800'}`}>{voice.isLiveMode ? <MicOff size={17} /> : <Mic size={17} />}</button>}
           {voice.isSpeaking && <button type="button" onClick={voice.isPaused ? voice.resumePlayback : voice.pausePlayback} aria-label={voice.isPaused ? 'Resume audio playback' : 'Pause audio playback'} className="p-2 rounded-lg text-slate-300 hover:bg-slate-800">{voice.isPaused ? <Play size={17} /> : <Pause size={17} />}</button>}
           {voice.isSpeaking && <button type="button" onClick={voice.stop} aria-label="Stop audio playback" className="p-2 rounded-lg text-slate-300 hover:bg-slate-800"><VolumeX size={17} /></button>}
         </div>
@@ -363,9 +418,18 @@ export const InternsAssistantPage: React.FC = () => {
           ))}
         </div>
 
-        <form onSubmit={handleSend} className="assistant-route-composer p-3 sm:p-4 bg-slate-950 border-t border-slate-800 flex gap-2 sm:gap-3">
+        <form onSubmit={handleSend} className="assistant-route-composer p-3 sm:p-4 bg-slate-950 border-t border-slate-800 flex flex-col gap-2 sm:gap-3">
+          {(agentError || agentRun) && <div className="rounded-xl border border-slate-700 bg-slate-900/80 p-3 text-xs text-slate-200" role="status">
+            {agentError && <p className="text-rose-300">{agentError}</p>}
+            {agentRun && <><p className="font-semibold">Task run: {agentRun.status.replace('_', ' ')}</p><p className="mt-1 text-slate-300">{agentRun.plan.summary}</p><ul className="mt-2 space-y-1">{agentRun.journal.map(item => <li key={item.stepId}>{item.tool}: {item.status}{typeof item.recordCount === 'number' ? ` (${item.recordCount} records read)` : ''}{item.error ? ` — ${item.error}` : ''}</li>)}</ul>{agentRun.status === 'completed' && <p className="mt-2 text-emerald-300">Read-only task completed from your authorized records. No account changes were made.</p>}</>}
+          </div>}
+          {attachment && <div className="assistant-attachment-chip"><FileText size={15} /><span>{attachment.name} · processed on server ({attachment.extractedCharacters.toLocaleString()} characters)</span><button type="button" onClick={() => void removeAttachment()} aria-label="Remove attachment">×</button></div>}
+          {attachmentError && <p className="assistant-attachment-error" role="status">{attachmentError}</p>}
+          <div className="flex gap-2 sm:gap-3 min-w-0">
+          <input ref={fileInputRef} type="file" accept=".pdf,.doc,.docx,.txt,.md,.csv,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.webp,.tif,.tiff" className="sr-only" onChange={event => void handleAttachment(event)} aria-label="Attach a supported document" />
+          <button type="button" onClick={() => fileInputRef.current?.click()} aria-label="Attach document" title="Attach a supported document" className="shrink-0 p-2 rounded-xl text-slate-300 hover:bg-slate-800"><Paperclip size={17} /></button>
           <label htmlFor="interns-page-ai-input" className="sr-only">Ask Interns OS Assistant</label>
-          <button type="button" disabled={!voice.supported} onClick={() => voice.isListening ? voice.stop() : voice.start(async transcript => { setInput(transcript); return await submitQuery(transcript); })} aria-label={voice.isListening ? 'Stop voice input' : 'Start voice input'} title={voice.supported ? 'Speak your question' : 'Voice input is unavailable in this browser'} className={`shrink-0 p-2 rounded-xl text-slate-300 hover:bg-slate-800 disabled:opacity-40 ${voice.isListening ? 'text-red-400 animate-pulse' : ''}`}>{voice.isListening ? <MicOff size={17} /> : <Mic size={17} />}</button>
+          <button type="button" disabled={!voice.canRecordAudio} onClick={() => voice.isListening ? voice.stopRecording() : voice.start(async transcript => { setInput(transcript); return await submitQuery(transcript); })} aria-label={voice.isListening ? 'Stop voice input' : 'Start voice input'} title={voice.canRecordAudio ? 'Record and send audio' : voice.speechAvailabilityMessage} className={`shrink-0 p-2 rounded-xl text-slate-300 hover:bg-slate-800 disabled:opacity-40 ${voice.isListening ? 'text-red-400 animate-pulse' : ''}`}>{voice.isListening ? <MicOff size={17} /> : <Mic size={17} />}</button>
           <input
             id="interns-page-ai-input"
             type="text"
@@ -381,10 +445,16 @@ export const InternsAssistantPage: React.FC = () => {
               <Square className="w-4 h-4" />
             </Button>
           ) : (
-            <Button variant="primary" type="submit" disabled={!input.trim()} aria-label="Send message" className="text-xs px-4">
-              <Send className="w-4 h-4" />
-            </Button>
+            <>
+              <Button variant="primary" type="submit" disabled={!input.trim() || agentBusy} aria-label="Send message" className="text-xs px-4">
+                <Send className="w-4 h-4" />
+              </Button>
+              <Button variant="secondary" type="button" disabled={!input.trim() || agentBusy} onClick={() => void handleRunAgent()} aria-label="Run a read-only Interns OS task" title="Plan and run a registered read-only task" className="text-xs px-3">
+                {agentBusy ? <Cpu className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}<span className="hidden sm:inline">{agentBusy ? 'Running' : 'Run task'}</span>
+              </Button>
+            </>
           )}
+          </div>
         </form>
       </Card>
     </div>

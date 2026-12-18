@@ -39,6 +39,7 @@ import { sanitizeHttpUrl } from '../../services/runtimeConfig';
 import { useAssistantConversations, type AssistantMessageRecord } from '../../services/assistantConversations';
 import { AssistantWorkspaceSidebar } from './AssistantWorkspaceSidebar';
 import { useAssistantVoice } from '../../hooks/useAssistantVoice';
+import { deleteAssistantDocument, uploadAssistantDocument, type AssistantDocumentRef } from '../../services/assistantDocuments';
 
 type Message = AssistantMessageRecord;
 
@@ -55,7 +56,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [showPositionControls, setShowPositionControls] = useState(false);
   const [input, setInput] = useState('');
-  const [attachment, setAttachment] = useState<{ name: string; text: string } | null>(null);
+  const [attachment, setAttachment] = useState<AssistantDocumentRef | null>(null);
   const [attachmentError, setAttachmentError] = useState('');
   const history = useAssistantConversations('public', PUBLIC_WELCOME);
   const { messages, setMessages } = history;
@@ -215,7 +216,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
     step();
   }, [progressiveRevealEnabled]);
 
-  const submitQuery = async (queryText: string): Promise<string | void> => {
+  const submitQuery = async (queryText: string, documentIds: string[] = []): Promise<string | void> => {
     const query = queryText.trim();
     if (!query || isTyping) return;
 
@@ -238,11 +239,21 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
 
     const controller = new AbortController();
     const requestSequence = ++requestSequenceRef.current;
+    const streamingMessageId = `stream-${requestSequence}`;
     abortControllerRef.current = controller;
 
     try {
       const { publicRagService } = await import('../../services/publicRagService');
-      const ragResult = await publicRagService.queryAsync(query, currentHistory, { signal: controller.signal });
+      const ragResult = await publicRagService.queryAsync(query, currentHistory, {
+        signal: controller.signal,
+        documentIds,
+        onToken: token => setMessages(prev => {
+          const current = prev.find(message => message.id === streamingMessageId);
+          if (current) return prev.map(message => message.id === streamingMessageId ? { ...message, text: message.text + token, revealedText: message.text + token } : message);
+          return [...prev, { id: streamingMessageId, sender: 'assistant', text: token, revealedText: token, timestamp: 'Streaming…' }];
+        }),
+        onStreamReset: () => setMessages(prev => prev.filter(message => message.id !== streamingMessageId))
+      });
       if (requestSequence !== requestSequenceRef.current) return;
       const assistantId = String(Date.now() + 1);
       const assistantMsg: Message = {
@@ -255,7 +266,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
         responseMeta: ragResult,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };
-      setMessages(prev => [...prev, assistantMsg]);
+      setMessages(prev => [...prev.filter(message => message.id !== streamingMessageId), assistantMsg]);
       if (progressiveRevealEnabled) {
         revealMessage(assistantId, ragResult.answer);
       }
@@ -263,7 +274,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
     } catch (err) {
       if (requestSequence !== requestSequenceRef.current) return;
       if (controller.signal.aborted) {
-        setMessages(prev => [...prev, {
+        setMessages(prev => [...prev.filter(message => message.id !== streamingMessageId), {
           id: String(Date.now() + 1),
           sender: 'assistant',
           text: 'Generation stopped.',
@@ -274,7 +285,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
         try {
           const { publicRagService } = await import('../../services/publicRagService');
           const fallbackResult = publicRagService.query(query, currentHistory);
-          setMessages(prev => [...prev, {
+          setMessages(prev => [...prev.filter(message => message.id !== streamingMessageId), {
             id: String(Date.now() + 1),
             sender: 'assistant',
             text: fallbackResult.answer,
@@ -283,7 +294,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
           }]);
           return fallbackResult.answer;
         } catch {
-          setMessages(prev => [...prev, {
+          setMessages(prev => [...prev.filter(message => message.id !== streamingMessageId), {
             id: String(Date.now() + 1),
             sender: 'assistant',
             text: err instanceof Error ? err.message : 'The UpToSkills knowledge service could not be loaded. Please try again.',
@@ -302,15 +313,8 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (attachment && !providerStatus.available) {
-      setAttachmentError('Document context requires a configured AI provider. The current server has no provider configured.');
-      return;
-    }
-    const query = attachment
-      ? `${input.trim() || 'Summarize this document and answer my questions about it.'}\n\n[Extracted text from ${attachment.name}]\n${attachment.text}`
-      : input;
-    await submitQuery(query);
-    setAttachment(null);
+    const query = attachment ? (input.trim() || `Summarize the uploaded document ${attachment.name}.`) : input;
+    await submitQuery(query, attachment ? [attachment.id] : []);
     setAttachmentError('');
   };
 
@@ -318,21 +322,19 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
-      setAttachmentError('Text attachments must be 2 MB or smaller.');
-      return;
-    }
-    if (!/\.(txt|md|csv)$/i.test(file.name)) {
-      setAttachmentError('This assistant currently extracts text only from TXT, Markdown, and CSV files. PDF, Office, and image processing need a document service.');
-      return;
-    }
+    if (file.size > 8 * 1024 * 1024) { setAttachmentError('Documents must be 8 MB or smaller.'); return; }
     try {
-      const text = (await file.text()).slice(0, 3000);
-      setAttachment({ name: file.name, text });
+      const uploaded = await uploadAssistantDocument(file, 'public');
+      setAttachment(uploaded);
       setAttachmentError('');
-    } catch {
-      setAttachmentError('The selected text file could not be read.');
+    } catch (error) {
+      setAttachmentError(error instanceof Error ? error.message : 'The document could not be uploaded or processed.');
     }
+  };
+
+  const removeAttachment = async () => {
+    if (attachment) await deleteAssistantDocument(attachment.id).catch(() => setAttachmentError('The private document could not be deleted from storage.'));
+    setAttachment(null);
   };
 
   const panelWidth = Math.min(430, viewport.width - (viewport.width < 640 ? 48 : 16));
@@ -450,10 +452,10 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
               </button>
               {isExpanded && <button
                 type="button"
-                disabled={!voice.supported}
+                disabled={!voice.canLiveVoice}
                 onClick={() => voice.isLiveMode ? voice.stop() : voice.startLive(async transcript => (await submitQuery(transcript)))}
                 aria-label={voice.isLiveMode ? 'Stop voice conversation' : 'Start voice conversation'}
-                title={voice.supported ? (voice.isLiveMode ? 'Stop voice conversation' : 'Start voice conversation') : 'Voice input is unavailable in this browser'}
+                title={voice.canLiveVoice ? (voice.isLiveMode ? 'Stop voice conversation' : 'Start voice conversation') : voice.speechAvailabilityMessage}
                 className={`p-2 rounded-lg transition-colors disabled:opacity-40 ${voice.isLiveMode ? 'bg-red-600 text-white' : 'text-gray-300 hover:text-white hover:bg-gray-800'}`}
               >{voice.isLiveMode ? <MicOff size={17} /> : <Mic size={17} />}</button>}
               {voice.isSpeaking && <>
@@ -675,13 +677,13 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
           </div>
 
           <form onSubmit={handleSend} className="assistant-workspace-composer p-3 bg-[#1f2937] border-t border-gray-700 flex flex-col items-stretch gap-2">
-            {attachment && <div className="assistant-attachment-chip"><FileText size={15} /><span>{attachment.name} · text extracted in browser</span><button type="button" onClick={() => setAttachment(null)} aria-label="Remove attachment"><X size={14} /></button></div>}
+            {attachment && <div className="assistant-attachment-chip"><FileText size={15} /><span>{attachment.name} · processed on server ({attachment.extractedCharacters.toLocaleString()} characters)</span><button type="button" onClick={() => void removeAttachment()} aria-label="Remove attachment"><X size={14} /></button></div>}
             {attachmentError && <p className="assistant-attachment-error" role="status">{attachmentError}</p>}
-            {voice.voiceError && <p className="assistant-attachment-error" role="status">{voice.voiceError}</p>}
+            {(voice.voiceError || voice.speechAvailabilityMessage) && <p className="assistant-attachment-error" role="status">{voice.voiceError || voice.speechAvailabilityMessage}</p>}
             <div className="flex items-center gap-2">
-            <input ref={fileInputRef} type="file" accept=".txt,.md,.csv,text/plain,text/markdown,text/csv" className="sr-only" onChange={event => void handleAttachment(event)} aria-label="Attach a text, Markdown, or CSV document" />
+            <input ref={fileInputRef} type="file" accept=".pdf,.doc,.docx,.txt,.md,.csv,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.webp,.tif,.tiff" className="sr-only" onChange={event => void handleAttachment(event)} aria-label="Attach a supported document" />
             <button type="button" onClick={() => fileInputRef.current?.click()} aria-label="Attach document" title="Attach TXT, Markdown, or CSV" className="p-2 rounded-xl text-gray-300 hover:text-white hover:bg-gray-800"><Paperclip size={17} /></button>
-            <button type="button" disabled={!voice.supported} onClick={() => voice.isListening ? voice.stop() : voice.start(async transcript => { setInput(transcript); return await submitQuery(transcript); })} aria-label={voice.isListening ? 'Stop voice input' : 'Start voice input'} title={voice.supported ? 'Speak your question' : 'Voice input is unavailable in this browser'} className={`p-2 rounded-xl text-gray-300 hover:text-white hover:bg-gray-800 disabled:opacity-40 ${voice.isListening ? 'text-red-400 animate-pulse' : ''}`}>
+            <button type="button" disabled={!voice.canRecordAudio} onClick={() => voice.isListening ? voice.stopRecording() : voice.start(async transcript => { setInput(transcript); return await submitQuery(transcript); })} aria-label={voice.isListening ? 'Stop voice input' : 'Start voice input'} title={voice.canRecordAudio ? 'Record and send audio' : voice.speechAvailabilityMessage} className={`p-2 rounded-xl text-gray-300 hover:text-white hover:bg-gray-800 disabled:opacity-40 ${voice.isListening ? 'text-red-400 animate-pulse' : ''}`}>
               {voice.isListening ? <MicOff size={17} /> : <Mic size={17} />}
             </button>
             <label htmlFor="public-ai-input" className="sr-only">Ask the UpToSkills AI Assistant</label>

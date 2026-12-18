@@ -50,6 +50,7 @@ export interface AIGatewayResult {
     completionTokens?: number;
     totalTokens?: number;
   };
+  documents?: Array<{ id: string; title: string }>;
 }
 
 export interface AIChatOptions {
@@ -57,6 +58,9 @@ export interface AIChatOptions {
   messages: ConversationMessage[];
   evidence?: AIEvidence[];
   signal?: AbortSignal;
+  onToken?: (token: string) => void;
+  onStreamReset?: () => void;
+  documentIds?: string[];
 }
 
 const LOCAL_STATUS: AIProviderStatus = {
@@ -72,7 +76,7 @@ const STATUS_CACHE_MS = 30_000;
 const STATUS_TIMEOUT_MS = 5_000;
 const CHAT_TIMEOUT_MS = 40_000;
 const AI_STATUS_ENDPOINT = '/api/ai/status';
-const AI_CHAT_ENDPOINT = '/api/ai/chat';
+const AI_CHAT_STREAM_ENDPOINT = '/api/ai/chat/stream';
 
 function isBrowser(): boolean {
   return typeof window !== 'undefined' && typeof fetch === 'function';
@@ -211,52 +215,96 @@ export class AIProvider {
     }
 
     const apiBase = getApiBaseUrl();
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), CHAT_TIMEOUT_MS);
+    const onExternalAbort = () => controller.abort();
+    if (options.signal?.aborted) controller.abort();
+    else options.signal?.addEventListener('abort', onExternalAbort, { once: true });
+    let streamedText = '';
     try {
-      const response = await fetchWithTimeout(`${apiBase}${AI_CHAT_ENDPOINT}`, {
+      const response = await fetch(`${apiBase}${AI_CHAT_STREAM_ENDPOINT}`, {
         method: 'POST',
         credentials: 'include',
-        headers,
+        headers: { ...headers, Accept: 'text/event-stream' },
         body: JSON.stringify({
           assistant: options.assistant,
           messages,
-          evidence: (options.evidence || []).slice(0, 6)
-        })
-      }, CHAT_TIMEOUT_MS, options.signal);
+          evidence: (options.evidence || []).slice(0, 6),
+          documentIds: (options.documentIds || []).slice(0, 3)
+        }),
+        signal: controller.signal
+      });
 
       if (!response.ok) {
+        let errorData: any = null;
+        try { errorData = await response.json(); } catch { /* Return a generic provider error below. */ }
         if (response.status === 429) {
           this.lastChatError = 'AI request rate limit reached. Answering with local grounded retrieval.';
         } else if (response.status === 401 || response.status === 403) {
           this.lastChatError = 'Authentication required for live Interns OS AI gateway.';
         } else {
-          this.lastChatError = `AI gateway returned HTTP ${response.status}. Using local grounded retrieval.`;
+          this.lastChatError = typeof errorData?.error === 'string' ? errorData.error : `AI gateway returned HTTP ${response.status}.`;
         }
         return null;
       }
 
-      const data = await response.json();
-      if (!data?.success || typeof data.answer !== 'string' || !data.answer.trim()) {
+      if (!response.body) {
+        this.lastChatError = 'AI gateway did not return a streaming response body.';
         return null;
       }
 
-      const provider = data.provider ?? {};
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let completion: any = null;
+      let streamError: string | null = null;
+      const processLine = (line: string) => {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) return;
+        try {
+          const event = JSON.parse(trimmed.slice(5).trim());
+          if (event?.type === 'token' && typeof event.token === 'string') {
+            streamedText += event.token;
+            options.onToken?.(event.token);
+          } else if (event?.type === 'done') completion = event;
+          else if (event?.type === 'error') streamError = typeof event.error === 'string' ? event.error : 'AI response stream failed.';
+        } catch { /* Ignore malformed SSE frames. */ }
+      };
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split(/\r?\n/);
+        buffer = lines.pop() || '';
+        lines.forEach(processLine);
+      }
+      buffer += decoder.decode();
+      if (buffer.trim()) processLine(buffer);
+      if (streamError || !completion || !streamedText.trim()) {
+        this.lastChatError = streamError || 'AI response stream ended before completion.';
+        if (streamedText) options.onStreamReset?.();
+        return null;
+      }
+
+      const provider = completion.provider ?? {};
       const result: AIGatewayResult = {
-        text: data.answer.trim(),
+        text: streamedText.trim(),
         assistant: options.assistant,
         provider: {
           id: String(provider.id || 'unknown'),
           name: String(provider.name || 'Server AI Provider'),
           mode: provider.mode === 'local' ? 'local' : 'cloud'
         },
-        model: String(data.model || 'unknown'),
-        grounded: data.grounded === true,
-        fallbackUsed: data.fallbackUsed === true,
-        latencyMs: Number(data.latencyMs) || 0,
-        usage: data.usage && typeof data.usage === 'object' ? {
-          promptTokens: typeof data.usage.promptTokens === 'number' ? data.usage.promptTokens : undefined,
-          completionTokens: typeof data.usage.completionTokens === 'number' ? data.usage.completionTokens : undefined,
-          totalTokens: typeof data.usage.totalTokens === 'number' ? data.usage.totalTokens : undefined
-        } : undefined
+        model: String(completion.model || 'unknown'),
+        grounded: completion.grounded === true,
+        fallbackUsed: completion.fallbackUsed === true,
+        latencyMs: Number(completion.latencyMs) || 0,
+        usage: completion.usage && typeof completion.usage === 'object' ? {
+          promptTokens: typeof completion.usage.inputTokens === 'number' ? completion.usage.inputTokens : undefined,
+          completionTokens: typeof completion.usage.outputTokens === 'number' ? completion.usage.outputTokens : undefined,
+          totalTokens: typeof completion.usage.totalTokens === 'number' ? completion.usage.totalTokens : undefined
+        } : undefined,
+        documents: Array.isArray(completion.documents) ? completion.documents.filter((document: any) => typeof document?.id === 'string' && typeof document?.title === 'string').slice(0, 3) : []
       };
 
       this.status = {
@@ -274,8 +322,12 @@ export class AIProvider {
       if (options.signal?.aborted) {
         throw error;
       }
-      this.lastChatError = 'AI gateway unavailable. Using local grounded engine.';
+      this.lastChatError = controller.signal.aborted ? 'The AI response timed out.' : 'AI gateway unavailable. Using local grounded engine.';
+      if (streamedText) options.onStreamReset?.();
       return null;
+    } finally {
+      window.clearTimeout(timer);
+      options.signal?.removeEventListener('abort', onExternalAbort);
     }
   }
 

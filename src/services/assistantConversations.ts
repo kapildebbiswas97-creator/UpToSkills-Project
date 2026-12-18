@@ -1,6 +1,7 @@
 import type { RagResponse } from '../types';
 import { useCallback, useEffect, useState } from 'react';
 import { db } from './databaseService';
+import { getApiBaseUrl } from './runtimeConfig';
 
 export interface AssistantMessageRecord {
   id: string;
@@ -23,6 +24,28 @@ export interface AssistantConversation {
 
 const STORAGE_PREFIX = 'uptoskills_assistant_conversations_v1_';
 const MAX_CONVERSATIONS = 40;
+
+function sessionHeaders(): HeadersInit {
+  const session = db.getActiveSession();
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (session?.token && session.authMode !== 'cookie') headers.Authorization = `Bearer ${session.token}`;
+  return headers;
+}
+
+async function saveRemoteConversation(scope: 'public' | 'interns_os', conversation: AssistantConversation): Promise<void> {
+  if (!db.getActiveSession()) return;
+  await fetch(`${getApiBaseUrl()}/api/ai/conversations?assistant=${scope}`, {
+    method: 'PUT', credentials: 'include', headers: sessionHeaders(),
+    body: JSON.stringify({ id: conversation.id, title: conversation.title, messages: conversation.messages })
+  });
+}
+
+async function deleteRemoteConversation(scope: 'public' | 'interns_os', id: string): Promise<void> {
+  if (!db.getActiveSession()) return;
+  await fetch(`${getApiBaseUrl()}/api/ai/conversations/${encodeURIComponent(id)}?assistant=${scope}`, {
+    method: 'DELETE', credentials: 'include', headers: sessionHeaders()
+  });
+}
 
 function storageKey(scope: 'public' | 'interns_os'): string {
   const session = db.getActiveSession();
@@ -94,6 +117,40 @@ export function useAssistantConversations(
     const active = saved.find(conversation => conversation.id === storedId) ?? saved[0];
     return active?.messages ?? welcomeMessages;
   });
+  const [remoteLoaded, setRemoteLoaded] = useState(false);
+  const session = db.getActiveSession();
+  const ownerKey = session?.userId || session?.email || '';
+
+  useEffect(() => {
+    if (!ownerKey) { setRemoteLoaded(false); return; }
+    let active = true;
+    setRemoteLoaded(false);
+    const headers = sessionHeaders();
+    void fetch(`${getApiBaseUrl()}/api/ai/conversations?assistant=${scope}`, { credentials: 'include', headers })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => {
+        if (!active || !Array.isArray(data?.conversations)) return;
+        const remote: AssistantConversation[] = data.conversations.filter((item: any) => typeof item?.id === 'string' && Array.isArray(item.messages)).map((item: any) => ({
+          id: item.id,
+          title: typeof item.title === 'string' ? item.title : 'Conversation',
+          updatedAt: Date.parse(item.updated_at) || Date.now(),
+          messages: item.messages.filter((message: any) => (message?.sender === 'user' || message?.sender === 'assistant') && typeof message?.text === 'string').slice(0, 100).map((message: any) => ({
+            id: String(message.id || newConversationId()), sender: message.sender, text: message.text.slice(0, 6_000),
+            timestamp: String(message.timestamp || ''), failedPrompt: typeof message.failedPrompt === 'string' ? message.failedPrompt.slice(0, 4_000) : undefined
+          }))
+        })).slice(0, MAX_CONVERSATIONS);
+        if (remote.length) {
+          setConversations(remote);
+          const stored = readActiveConversationId(scope);
+          const selected = remote.find(conversation => conversation.id === stored) || remote[0];
+          setActiveId(selected.id);
+          setMessages(selected.messages.length ? selected.messages : welcomeMessages);
+        }
+        setRemoteLoaded(true);
+      })
+      .catch(() => { if (active) setRemoteLoaded(false); });
+    return () => { active = false; };
+  }, [ownerKey, scope, welcomeMessages]);
 
   useEffect(() => {
     setConversations(current => {
@@ -107,6 +164,14 @@ export function useAssistantConversations(
       return next;
     });
   }, [activeId, messages, scope]);
+
+  useEffect(() => {
+    if (!ownerKey || !remoteLoaded) return;
+    const conversation = conversations.find(item => item.id === activeId);
+    if (!conversation) return;
+    const timer = window.setTimeout(() => { void saveRemoteConversation(scope, conversation).catch(() => undefined); }, 700);
+    return () => window.clearTimeout(timer);
+  }, [activeId, conversations, ownerKey, remoteLoaded, scope]);
 
   useEffect(() => {
     try { window.localStorage.setItem(activeKey, activeId); } catch { /* Optional persistence */ }
@@ -126,12 +191,15 @@ export function useAssistantConversations(
     setConversations(current => {
       const next = current.map(conversation => conversation.id === id ? { ...conversation, title, updatedAt: Date.now() } : conversation);
       writeAssistantConversations(scope, next);
+      const changed = next.find(conversation => conversation.id === id);
+      if (changed) void saveRemoteConversation(scope, changed).catch(() => undefined);
       return next;
     });
   }, [scope]);
 
   const remove = useCallback((id: string) => {
     const remaining = conversations.filter(conversation => conversation.id !== id);
+    void deleteRemoteConversation(scope, id).catch(() => undefined);
     setConversations(remaining);
     writeAssistantConversations(scope, remaining);
     if (activeId === id) {

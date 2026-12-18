@@ -9,7 +9,7 @@ export class PublicRagService {
   public async queryAsync(
     userQuestion: string,
     history: ConversationMessage[] = [],
-    options?: { signal?: AbortSignal }
+    options?: { signal?: AbortSignal; onToken?: (token: string) => void; onStreamReset?: () => void; documentIds?: string[] }
   ): Promise<RagResponse> {
     return kdOrchestrator.query(userQuestion, history, 'public', options);
   }

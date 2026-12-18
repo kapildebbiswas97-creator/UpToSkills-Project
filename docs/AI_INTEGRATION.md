@@ -1,14 +1,15 @@
 # AI and RAG Integration
 
-**Status:** Backend gateway implemented and tested locally. No live provider
-credential is configured in this environment. The Vercel deployment is a static
-frontend and does not host the API gateway.
+**Status:** Server gateway and token streaming are implemented. Local Ollama
+streaming was exercised against `qwen3:4b`; no remote or paid AI provider was
+configured. PostgreSQL and speech services were not available for live tests.
+The Vercel deployment is a static frontend and does not host these API routes.
 
 ## Architecture
 
 ```text
 Browser assistant UI
-  -> POST /api/ai/chat (same origin or VITE_API_BASE_URL)
+  -> POST /api/ai/chat/stream (same origin or VITE_API_BASE_URL)
     -> server/ai/router.ts
       -> provider adapters in server/ai/providers.ts
         -> GLM / Gemini / Groq / OpenRouter / Ollama
@@ -90,7 +91,46 @@ for local development or a private server reachable by the API host.
 |---|---|---|
 | `GET` | `/api/ai/status` | Configured providers, cooldowns, counters, last error |
 | `GET` | `/api/ai/providers` | Provider capabilities and configuration state |
-| `POST` | `/api/ai/chat` | Chat completion through the gateway |
+| `POST` | `/api/ai/chat/stream` | Server-sent-event token stream through the gateway |
+| `POST` | `/api/ai/chat` | Non-streaming compatibility endpoint |
+| `GET/PUT` | `/api/ai/conversations` | Authenticated PostgreSQL conversation sync |
+| `GET/POST` | `/api/ai/documents` | Authenticated upload and list of extracted documents |
+| `GET/DELETE` | `/api/ai/documents/:id` | Owner-scoped document access/deletion |
+| `GET` | `/api/ai/audio/status` | Reports configured transcription and synthesis services |
+| `POST` | `/api/ai/audio/transcriptions` | Server-side audio upload and transcription |
+| `POST` | `/api/ai/audio/speech` | Server-side speech synthesis |
+| `GET/POST` | `/api/ai/agent/runs` | Owner-scoped agent history and Interns OS read-only task run |
+
+The streaming endpoint emits `token`, then a final `done` record with provider,
+model, evidence and timing metadata. Provider keys stay server-side. The
+streaming adapters cover Gemini, OpenAI-compatible providers and Ollama; adapters
+without streaming support return one completed text chunk.
+
+## Documents, voice, and agent execution
+
+Private documents require an authenticated session and PostgreSQL. The upload
+size limit is 8 MB. PDF, DOCX, XLSX, PPTX, TXT, Markdown, CSV and supported image
+formats are extracted server-side; image OCR uses the packaged English
+Tesseract model. Legacy DOC/PPT conversion requires LibreOffice (`soffice`) or
+`LIBREOFFICE_PATH`. Upload bytes are not retained: extracted text and metadata
+are stored. Interns OS documents are scoped to the authenticated user's intern
+assistant. Chat accepts up to three ready, owned document IDs and includes their
+text as untrusted context.
+
+Audio upload and response routes require an OpenAI-compatible local STT/TTS
+service. Set `SPEECH_STT_BASE_URL` and `SPEECH_TTS_BASE_URL` to local endpoints.
+Remote hosts are rejected unless `SPEECH_ALLOW_REMOTE=true`; configuring a
+remote provider is an operator choice and may have cost implications. Audio
+services are unavailable until configured, and browser speech synthesis is not
+used to represent provider-backed voice messaging.
+
+The agent currently supports only two registered, read-only Interns OS tools:
+list the signed-in intern's tasks and list that intern's requests. A configured
+AI provider proposes a plan, the server validates tool names, executes
+parameterized owner-scoped queries, and persists status and journal entries in
+PostgreSQL. It does not mutate records. Write actions, approval decision APIs,
+live progress streaming, and recovery/replay are not implemented; do not claim
+those capabilities. PostgreSQL and an AI provider are required for a run.
 
 Example request:
 
@@ -172,8 +212,12 @@ With credentials, run a controlled single request and record:
 
 ## Known limitations
 
-- No live GLM, Gemini, Groq, OpenRouter, or Ollama request has been verified in
-  this environment.
+- No remote GLM, Gemini, Groq, or OpenRouter request has been verified. A local
+  Ollama streaming request has been verified.
+- PostgreSQL-backed conversation persistence, document processing, and agent
+  runs have not been live-tested because PostgreSQL is not configured here.
+- Provider-backed speech-to-text/text-to-speech has not been live-tested because
+  no speech service is configured.
 - The deployed Vercel site cannot call `/api/ai/*` because the API is not hosted
   there. See `docs/DEPLOYMENT.md`.
 - Rate limits and cooldowns are process-local.

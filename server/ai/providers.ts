@@ -117,6 +117,79 @@ async function postJson(
   }
 }
 
+async function postStreaming(
+  providerId: string,
+  url: string,
+  headers: Record<string, string>,
+  body: unknown,
+  externalSignal: AbortSignal | undefined,
+  onToken: (token: string) => void,
+  extractToken: (event: any) => string,
+  extractUsage: (event: any) => { inputTokens?: number; outputTokens?: number } | undefined = () => undefined
+): Promise<{ text: string; usage?: { inputTokens?: number; outputTokens?: number }; latencyMs: number }> {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, requestTimeoutMs());
+  const onAbort = () => controller.abort();
+  if (externalSignal?.aborted) controller.abort();
+  else externalSignal?.addEventListener('abort', onAbort, { once: true });
+
+  const startedAt = Date.now();
+  let text = '';
+  let usage: { inputTokens?: number; outputTokens?: number } | undefined;
+  let buffer = '';
+  const consumeLine = (line: string) => {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith(':')) return;
+    const payload = trimmed.startsWith('data:') ? trimmed.slice(5).trim() : trimmed;
+    if (!payload || payload === '[DONE]') return;
+    let event: any;
+    try { event = JSON.parse(payload); } catch { return; }
+    const delta = extractToken(event);
+    if (delta) { text += delta; onToken(delta); }
+    usage = extractUsage(event) || usage;
+  };
+
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/x-ndjson', ...headers },
+      body: JSON.stringify(body),
+      signal: controller.signal
+    });
+    if (!response.ok) {
+      const raw = await response.text();
+      let data: any;
+      try { data = raw ? JSON.parse(raw) : null; } catch { data = null; }
+      throwForHttpError(providerId, response, data);
+    }
+    if (!response.body) throw new ProviderError({ providerId, message: 'Provider returned no streaming response body.', code: 'empty_stream', retryable: true });
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() || '';
+      lines.forEach(consumeLine);
+    }
+    buffer += decoder.decode();
+    if (buffer.trim()) consumeLine(buffer);
+    if (!text.trim()) throw new ProviderError({ providerId, message: 'Provider returned an empty response.', code: 'empty_response', retryable: false });
+    return { text: text.trim(), usage, latencyMs: Date.now() - startedAt };
+  } catch (error) {
+    if (error instanceof ProviderError) throw error;
+    if (externalSignal?.aborted) throw new ProviderError({ providerId, message: 'The client cancelled the AI request.', code: 'aborted', retryable: false });
+    if (timedOut) throw new ProviderError({ providerId, message: `The provider did not respond within ${requestTimeoutMs()} ms.`, code: 'timeout', retryable: true });
+    throw new ProviderError({ providerId, message: 'The provider streaming connection failed.', code: 'network_error', retryable: true });
+  } finally {
+    clearTimeout(timeout);
+    externalSignal?.removeEventListener('abort', onAbort);
+  }
+}
+
 function throwForHttpError(providerId: string, response: Response, data: any): void {
   if (response.ok) return;
 
@@ -187,7 +260,7 @@ export class GeminiProvider implements ProviderAdapter {
       mode: 'cloud',
       freeTier: true,
       capabilities: {
-        streaming: false,
+        streaming: true,
         structuredOutput: false,
         toolCalling: false,
         embeddings: false,
@@ -283,6 +356,22 @@ export class GeminiProvider implements ProviderAdapter {
       latencyMs: Date.now() - startedAt
     };
   }
+
+  public async chatStream(request: ProviderChatRequest, onToken: (token: string) => void): Promise<ProviderChatResult> {
+    if (!this.isConfigured()) throw new ProviderError({ providerId: this.config.id, message: this.configurationError() || 'Gemini is not configured.', code: 'not_configured', retryable: false });
+    const messages = normalizeMessages(request.messages);
+    if (messages.length === 0) throw new ProviderError({ providerId: this.config.id, message: 'At least one chat message is required.', code: 'invalid_request', retryable: false });
+    const body: Record<string, unknown> = {
+      contents: messages.map(message => ({ role: message.role === 'assistant' ? 'model' : 'user', parts: [{ text: message.content }] })),
+      generationConfig: { temperature: typeof request.temperature === 'number' ? request.temperature : 0.4, maxOutputTokens: Math.min(typeof request.maxTokens === 'number' ? request.maxTokens : 700, this.config.capabilities.maxOutputTokens) }
+    };
+    if (request.system) body.systemInstruction = { parts: [{ text: request.system }] };
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.config.model)}:streamGenerateContent?alt=sse`;
+    const streamed = await postStreaming(this.config.id, url, { 'x-goog-api-key': this.apiKey }, body, request.signal, onToken,
+      event => Array.isArray(event?.candidates?.[0]?.content?.parts) ? event.candidates[0].content.parts.map((part: any) => typeof part?.text === 'string' ? part.text : '').join('') : '',
+      event => parseUsage(event?.usageMetadata, 'promptTokenCount', 'candidatesTokenCount'));
+    return { ...streamed, providerId: this.config.id, providerName: this.config.name, model: this.config.model, mode: this.config.mode };
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -317,7 +406,7 @@ class OpenAICompatibleProvider implements ProviderAdapter {
       mode: 'cloud',
       freeTier: true,
       capabilities: {
-        streaming: false,
+        streaming: true,
         structuredOutput: false,
         toolCalling: false,
         embeddings: false,
@@ -405,6 +494,23 @@ class OpenAICompatibleProvider implements ProviderAdapter {
       latencyMs: Date.now() - startedAt
     };
   }
+
+  public async chatStream(request: ProviderChatRequest, onToken: (token: string) => void): Promise<ProviderChatResult> {
+    if (!this.isConfigured()) throw new ProviderError({ providerId: this.config.id, message: this.configurationError() || `${this.config.name} is not configured.`, code: 'not_configured', retryable: false });
+    const messages = normalizeMessages(request.messages);
+    if (messages.length === 0) throw new ProviderError({ providerId: this.config.id, message: 'At least one chat message is required.', code: 'invalid_request', retryable: false });
+    const payloadMessages = request.system ? [{ role: 'system', content: request.system }, ...messages] : messages;
+    const streamed = await postStreaming(this.config.id, this.endpoint, { Authorization: `Bearer ${this.apiKey}`, ...this.extraHeaders }, {
+      model: this.config.model,
+      messages: payloadMessages,
+      temperature: typeof request.temperature === 'number' ? request.temperature : 0.4,
+      max_tokens: Math.min(typeof request.maxTokens === 'number' ? request.maxTokens : 700, this.config.capabilities.maxOutputTokens),
+      stream: true
+    }, request.signal, onToken,
+    event => typeof event?.choices?.[0]?.delta?.content === 'string' ? event.choices[0].delta.content : '',
+    event => parseUsage(event?.usage, 'prompt_tokens', 'completion_tokens'));
+    return { ...streamed, providerId: this.config.id, providerName: this.config.name, model: this.config.model, mode: this.config.mode };
+  }
 }
 
 export function createGroqProvider(env: NodeJS.ProcessEnv = process.env): ProviderAdapter {
@@ -487,7 +593,7 @@ export class OllamaProvider implements ProviderAdapter {
       mode: 'local',
       freeTier: true,
       capabilities: {
-        streaming: false,
+        streaming: true,
         structuredOutput: false,
         toolCalling: false,
         embeddings: false,
@@ -556,6 +662,7 @@ export class OllamaProvider implements ProviderAdapter {
         model: this.config.model,
         messages: payloadMessages,
         stream: false,
+      think: false,
         options: {
           temperature: typeof request.temperature === 'number' ? request.temperature : 0.4,
           num_predict: Math.min(
@@ -588,6 +695,25 @@ export class OllamaProvider implements ProviderAdapter {
       usage: parseUsage(data, 'prompt_eval_count', 'eval_count'),
       latencyMs: Date.now() - startedAt
     };
+  }
+
+  public async chatStream(request: ProviderChatRequest, onToken: (token: string) => void): Promise<ProviderChatResult> {
+    if (!this.isConfigured()) throw new ProviderError({ providerId: this.config.id, message: this.configurationError() || 'Ollama is not configured.', code: 'not_configured', retryable: false });
+    const messages = normalizeMessages(request.messages);
+    if (messages.length === 0) throw new ProviderError({ providerId: this.config.id, message: 'At least one chat message is required.', code: 'invalid_request', retryable: false });
+    const payloadMessages = request.system ? [{ role: 'system', content: request.system }, ...messages] : messages;
+    const headers: Record<string, string> = {};
+    if (this.apiKey) headers.Authorization = `Bearer ${this.apiKey}`;
+    const streamed = await postStreaming(this.config.id, `${this.baseUrl}/api/chat`, headers, {
+      model: this.config.model,
+      messages: payloadMessages,
+      stream: true,
+      think: false,
+      options: { temperature: typeof request.temperature === 'number' ? request.temperature : 0.4, num_predict: Math.min(typeof request.maxTokens === 'number' ? request.maxTokens : 700, this.config.capabilities.maxOutputTokens) }
+    }, request.signal, onToken,
+    event => typeof event?.message?.content === 'string' ? event.message.content : '',
+    event => parseUsage(event, 'prompt_eval_count', 'eval_count'));
+    return { ...streamed, providerId: this.config.id, providerName: this.config.name, model: this.config.model, mode: this.config.mode };
   }
 }
 

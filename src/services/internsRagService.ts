@@ -13,7 +13,7 @@ export class InternsRagService {
   public async queryAsync(
     internQuery: string,
     history: ConversationMessage[] = [],
-    options?: { signal?: AbortSignal }
+    options?: { signal?: AbortSignal; onToken?: (token: string) => void; onStreamReset?: () => void; documentIds?: string[] }
   ): Promise<RagResponse> {
     return kdOrchestrator.query(internQuery, history, 'interns_os', options);
   }
