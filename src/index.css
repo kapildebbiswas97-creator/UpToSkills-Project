@@ -262,6 +262,10 @@ html.light .assistant-position-choice:hover {
   .assistant-panel-expanded .assistant-provider-status {
     display: none;
   }
+
+  .assistant-panel-expanded .assistant-workspace-toolbar .brand-logo-frame {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -677,6 +681,12 @@ html.light textarea {
 html.light input::placeholder,
 html.light textarea::placeholder {
   color: #64748b;
+}
+
+html:not(.light) input::placeholder,
+html:not(.light) textarea::placeholder {
+  color: var(--color-ink-muted);
+  opacity: 1;
 }
 
 /* Alerts keep readable contrast in light mode */

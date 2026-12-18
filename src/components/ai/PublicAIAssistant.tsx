@@ -325,15 +325,15 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
             setIsOpen(true);
           }}
           aria-expanded={false}
-          title="Drag to move; click to open"
-          className="flex items-center gap-2.5 px-4 py-3 rounded-full bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 text-white font-bold shadow-2xl shadow-blue-900/40 hover:scale-105 active:scale-95 transition-all duration-200 border border-white/20 min-h-[44px] touch-none select-none"
+          title="Drag to reposition; click to open"
+          className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 text-white font-bold shadow-2xl shadow-blue-900/40 hover:scale-105 active:scale-95 transition-all duration-200 border border-white/20 touch-none select-none"
           style={{ userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none', touchAction: 'none' }}
           aria-label="Open UpToSkills AI Assistant (drag to reposition)"
         >
-          <GripVertical className="w-4 h-4 text-white/80" aria-hidden="true" />
+          <GripVertical className="absolute left-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/75" aria-hidden="true" />
           <Bot className="w-5 h-5 text-white" aria-hidden="true" />
-          <span className="text-sm">AI Assistant</span>
-          <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span className="sr-only">AI Assistant</span>
+          <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-emerald-400"></span>
         </button>
       )}
 
