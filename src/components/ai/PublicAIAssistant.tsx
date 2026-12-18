@@ -19,8 +19,8 @@ import {
   Maximize2,
   Minimize2,
   Menu,
-  Mic,
-  MicOff,
+  AudioLines,
+  Headphones,
   Paperclip,
   Volume2,
   VolumeX,
@@ -417,7 +417,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
             busy={isTyping}
           />}
           <div className="assistant-workspace-toolbar p-3.5 sm:p-4 border-b border-gray-700 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="assistant-toolbar-brand-row flex items-center gap-2.5 min-w-0">
               {isExpanded && <button type="button" onClick={() => setIsSidebarOpen(value => !value)} aria-label="Toggle conversation navigation" className="assistant-workspace-menu"><Menu size={19} /></button>}
               {!isExpanded && (
                 <button
@@ -431,21 +431,21 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
                   <GripVertical className="w-4 h-4" aria-hidden="true" />
                 </button>
               )}
-              <BrandLogo className="assistant-logo w-[72px] sm:w-[88px] shrink-0 rounded" />
-              <div className="min-w-0">
-                <div className="text-sm font-bold text-white flex items-center gap-1.5 truncate">
-                  <span className="truncate">UpToSkills AI</span>
+              <BrandLogo className="assistant-logo assistant-primary-logo w-[96px] sm:w-[120px] shrink-0 rounded" />
+              <div className="assistant-header-brand-copy min-w-0">
+                <div className="assistant-brand-wordmark flex items-center gap-1.5">
+                  <span>UpToSkills</span>
                   <span title="Grounded Verification Enabled" className="shrink-0"><ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" /></span>
                 </div>
                 <div className="assistant-provider-status text-[10px] sm:text-[11px] text-gray-300 flex items-center gap-1 truncate">
                   <Cpu className="w-3 h-3 text-blue-400 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{providerStatus.providerName} · {providerStatus.model}</span>
+                  <span className="truncate">AI Assistant · {providerStatus.providerName} · {providerStatus.model}</span>
                 </div>
               </div>
             </div>
 
             {(voice.isListening || isTyping || voice.isSpeaking) && <span className="assistant-voice-state" role="status">{voice.isListening ? 'Listening' : isTyping ? 'Processing' : voice.isPaused ? 'Audio paused' : 'Speaking'}</span>}
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="assistant-toolbar-controls flex items-center gap-1 shrink-0">
               <button
                 type="button"
                 ref={expandedButtonRef}
@@ -457,14 +457,14 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
               >
                 {isExpanded ? <Minimize2 className="w-4 h-4" aria-hidden="true" /> : <Maximize2 className="w-4 h-4" aria-hidden="true" />}
               </button>
-              {isExpanded && <button
+              {isExpanded && voice.audioStatus?.realtimeAvailable && <button
                 type="button"
                 disabled={!voice.canLiveVoice && !voice.isLiveMode}
                 onClick={() => voice.isLiveMode ? voice.stop() : voice.startLive(async transcript => (await submitQuery(transcript, attachment ? [attachment.id] : [])))}
                 aria-label={voice.isLiveMode ? 'Stop turn-based voice session' : 'Start turn-based voice session'}
                 title={voice.canLiveVoice ? (voice.isLiveMode ? 'Stop turn-based voice session' : 'Start turn-based voice session') : voice.speechAvailabilityMessage}
                 className={`p-2 rounded-lg transition-colors disabled:opacity-40 ${voice.isLiveMode ? 'bg-red-600 text-white' : 'text-gray-300 hover:text-white hover:bg-gray-800'}`}
-              >{voice.isLiveMode ? <MicOff size={17} /> : <Mic size={17} />}</button>}
+              ><Headphones size={17} /></button>}
               {voice.isSpeaking && <>
                 <button type="button" onClick={voice.isPaused ? voice.resumePlayback : voice.pausePlayback} aria-label={voice.isPaused ? 'Resume audio playback' : 'Pause audio playback'} title={voice.isPaused ? 'Resume audio playback' : 'Pause audio playback'} className="p-2 rounded-lg text-gray-300 hover:text-white hover:bg-gray-800">{voice.isPaused ? <Play size={17} /> : <Pause size={17} />}</button>
                 <button type="button" onClick={voice.stop} aria-label="Stop audio playback" title="Stop audio playback" className="p-2 rounded-lg text-gray-300 hover:text-white hover:bg-gray-800"><VolumeX size={17} /></button>
@@ -547,7 +547,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
                         {msg.responseMeta?.usage?.totalTokens && <span>· {msg.responseMeta.usage.totalTokens} tokens</span>}
                       </div>
                       <div className="flex items-center gap-2">
-                        <button type="button" onClick={() => voice.speak(msg.text)} aria-label="Play assistant response audio" title="Play response aloud" className="inline-flex items-center gap-1 text-gray-300 hover:text-white"><Volume2 size={13} aria-hidden="true" /><span>Listen</span></button>
+                        <button type="button" onClick={() => voice.isSpeaking ? voice.stop() : void voice.speak(msg.text)} aria-label={voice.isSpeaking ? 'Stop speaking' : 'Play assistant response audio'} title={voice.isSpeaking ? 'Stop speaking' : 'Play response aloud'} className="inline-flex items-center justify-center rounded p-1 text-gray-300 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400">{voice.isSpeaking ? <VolumeX size={14} aria-hidden="true" /> : <Volume2 size={14} aria-hidden="true" />}</button>
                         {msg.failedPrompt && (
                           <button
                             type="button"
@@ -692,15 +692,9 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
             {documentLibrary.documents.filter(document => document.status === 'failed').map(document => <p key={document.id} className="assistant-attachment-error" role="status">{document.name}: server processing failed ({document.errorCode || 'unknown error'}).</p>)}
             {documentLibrary.isUploading && <p className="assistant-transcript-status" role="status">Uploading and processing document securely…</p>}
             <AssistantTranscriptReview draft={voice.transcriptDraft} isListening={voice.isListening} isProcessing={voice.isProcessingAudio} onDraftChange={voice.setTranscriptDraft} onConfirm={() => void voice.confirmTranscript()} onDiscard={voice.discardTranscript} onCancelRecording={voice.cancelRecording} />
-          <AssistantRealtimeVoiceControl scope="public" message={voice.audioStatus?.realtimeMessage || 'Real-time voice is not configured on this server.'} />
-          <AssistantVoiceMessageComposer scope="public" disabled={isTyping || voice.isListening || voice.isProcessingAudio} canSend={voice.canRecordAudio} unavailableMessage={voice.speechAvailabilityMessage} onRecordingChange={setIsVoiceMessageRecording} onSend={(transcript, metadata) => submitQuery(transcript, attachment ? [attachment.id] : [], metadata)} />
-            <div className="flex items-center gap-2">
+          <AssistantRealtimeVoiceControl scope="public" available={voice.audioStatus?.realtimeAvailable === true} message={voice.audioStatus?.realtimeMessage || 'Real-time voice is not configured on this server.'} />
+            <div className="assistant-composer-row flex items-center gap-2 min-w-0">
             <input ref={fileInputRef} type="file" accept=".pdf,.doc,.docx,.txt,.md,.csv,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.webp,.tif,.tiff" className="sr-only" onChange={event => void handleAttachment(event)} aria-label="Attach a supported document" />
-            <button type="button" disabled={documentLibrary.isUploading} onClick={() => fileInputRef.current?.click()} aria-label="Attach document" title="Attach a supported document" className="p-2 rounded-xl text-gray-300 hover:text-white hover:bg-gray-800 disabled:opacity-50"><Paperclip size={17} /></button>
-            {documentLibrary.documents.some(document => document.status === 'ready') && <select aria-label="Choose an uploaded document" value={attachment?.id || ''} onChange={event => setAttachment(documentLibrary.documents.find(document => document.id === event.target.value && document.status === 'ready') || null)} className="max-w-[130px] min-w-0 rounded-lg border border-gray-700 bg-gray-900 px-2 py-2 text-[10px] text-white"><option value="">My documents</option>{documentLibrary.documents.filter(document => document.status === 'ready').map(document => <option key={document.id} value={document.id}>{document.name}</option>)}</select>}
-            <button type="button" disabled={isVoiceMessageRecording || !voice.canRecordAudio || (!voice.isListening && voice.isProcessingAudio)} onClick={() => voice.isListening ? voice.stopRecording() : voice.start(async transcript => { setInput(transcript); return await submitQuery(transcript, attachment ? [attachment.id] : []); })} aria-label={voice.isListening ? 'Stop voice input' : 'Start voice input'} title={voice.canRecordAudio ? 'Record and send audio' : voice.speechAvailabilityMessage} className={`p-2 rounded-xl text-gray-300 hover:text-white hover:bg-gray-800 disabled:opacity-40 ${voice.isListening ? 'text-red-400 animate-pulse' : ''}`}>
-              {voice.isListening ? <MicOff size={17} /> : <Mic size={17} />}
-            </button>
             <label htmlFor="public-ai-input" className="sr-only">Ask the UpToSkills AI Assistant</label>
             <input
               id="public-ai-input"
@@ -711,8 +705,17 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
               onChange={e => setInput(e.target.value)}
               disabled={isTyping}
               placeholder={voice.isListening ? 'Listening…' : 'Ask anything (Python, AI, internships, resumes)...'}
-              className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-gray-900 border border-gray-700 text-xs sm:text-sm text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 disabled:opacity-50"
+              className="assistant-composer-input flex-1 min-w-0 px-3 py-2 rounded-xl bg-gray-900 border border-gray-700 text-xs sm:text-sm text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 disabled:opacity-50"
             />
+            <div className="assistant-composer-control-group flex items-center justify-center gap-1 shrink-0">
+              <button type="button" disabled={documentLibrary.isUploading} onClick={() => fileInputRef.current?.click()} aria-label="Attach document" title="Attach a supported document" className="p-2 rounded-xl text-gray-300 hover:text-white hover:bg-gray-800 disabled:opacity-50"><Paperclip size={17} /></button>
+              {documentLibrary.documents.some(document => document.status === 'ready') && <select aria-label="Choose an uploaded document" value={attachment?.id || ''} onChange={event => setAttachment(documentLibrary.documents.find(document => document.id === event.target.value && document.status === 'ready') || null)} className="max-w-[130px] min-w-0 rounded-lg border border-gray-700 bg-gray-900 px-2 py-2 text-[10px] text-white"><option value="">My documents</option>{documentLibrary.documents.filter(document => document.status === 'ready').map(document => <option key={document.id} value={document.id}>{document.name}</option>)}</select>}
+              <AssistantVoiceMessageComposer scope="public" disabled={isTyping || voice.isListening || voice.isProcessingAudio} canSend={voice.canRecordAudio} unavailableMessage={voice.speechAvailabilityMessage} onRecordingChange={setIsVoiceMessageRecording} onSend={(transcript, metadata) => submitQuery(transcript, attachment ? [attachment.id] : [], metadata)} />
+            <button type="button" disabled={isVoiceMessageRecording || !voice.canRecordAudio || (!voice.isListening && voice.isProcessingAudio)} onClick={() => voice.isListening ? voice.stopRecording() : voice.start(async transcript => { setInput(transcript); return await submitQuery(transcript, attachment ? [attachment.id] : []); })} aria-label={voice.isListening ? 'Stop voice transcription' : 'Start voice transcription'} title={voice.canRecordAudio ? 'Record speech and review its transcript' : voice.speechAvailabilityMessage} className={`p-2 rounded-xl text-gray-300 hover:text-white hover:bg-gray-800 disabled:opacity-40 ${voice.isListening ? 'text-red-400 animate-pulse' : ''}`}>
+              <AudioLines size={17} aria-hidden="true" />
+            </button>
+            </div>
+            <div className="assistant-composer-submit-actions">
             {isTyping ? (
               <button
                 type="button"
@@ -732,6 +735,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
                 <Send className="w-4 h-4" />
               </button>
             )}
+            </div>
             </div>
           </form>
         </div>

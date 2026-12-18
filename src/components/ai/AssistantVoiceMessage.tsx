@@ -104,7 +104,7 @@ export const AssistantVoiceMessagePlayer: React.FC<{ message: VoiceMessageMetada
   </div>;
 };
 
-export const AssistantRealtimeVoiceControl: React.FC<{ scope: Scope; message: string }> = ({ scope, message }) => {
+export const AssistantRealtimeVoiceControl: React.FC<{ scope: Scope; message: string; available: boolean }> = ({ scope, message, available }) => {
   const [error, setError] = useState('');
   const [isChecking, setIsChecking] = useState(false);
   const start = async () => {
@@ -114,6 +114,8 @@ export const AssistantRealtimeVoiceControl: React.FC<{ scope: Scope; message: st
     catch (cause) { setError(cause instanceof Error ? cause.message : message); }
     finally { setIsChecking(false); }
   };
+  if (!available) return <p className="assistant-realtime-voice-unavailable" role="status" title={message}>Live voice unavailable</p>;
+
   return <div className="assistant-realtime-voice-wrap">
     <button type="button" onClick={() => void start()} disabled={isChecking} aria-label="Start real-time voice conversation" title={message} className="assistant-realtime-voice-control">
       {isChecking ? <LoaderCircle size={16} className="animate-spin" /> : <Headphones size={16} />}

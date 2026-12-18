@@ -36,6 +36,7 @@ export const AssistantWorkspaceSidebar: React.FC<Props> = ({
       <aside className={`assistant-workspace-sidebar assistant-workspace-sidebar-${scope} ${mobileOpen ? 'is-mobile-open' : ''}`} aria-label="Assistant workspace navigation">
         <div className="assistant-workspace-brand">
           <BrandLogo priority className="assistant-workspace-logo" />
+          <span className="assistant-brand-wordmark assistant-workspace-wordmark">UpToSkills</span>
           <button type="button" className="assistant-workspace-mobile-close" onClick={onCloseMobile} aria-label="Close conversation navigation"><X size={18} /></button>
         </div>
         <button type="button" onClick={onNew} className={`assistant-workspace-new assistant-workspace-new-${accent}`}>
