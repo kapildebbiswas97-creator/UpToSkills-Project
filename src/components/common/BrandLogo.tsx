@@ -5,17 +5,17 @@ interface BrandLogoProps {
   priority?: boolean;
 }
 
-/** The supplied UpToSkills wordmark, kept at its original aspect ratio with light-mode backdrop support. */
+/** The official wordmark uses a dark matte in the source PNG; keep its frame tight in either theme. */
 export const BrandLogo: React.FC<BrandLogoProps> = ({ className = '', priority = false }) => (
-  <span className="brand-logo-frame inline-flex items-center shrink-0">
+  <span className="brand-logo-frame inline-flex max-w-full items-center justify-center overflow-hidden rounded-md shrink-0">
     <img
       src="/brand/uptoskills-logo.png"
       alt="UpToSkills — Let's Make Freshers Employable!"
-      className={`block h-auto object-contain ${className}`}
+      className={`block h-auto max-w-full object-contain ${className}`}
       width={230}
       height={58}
       loading={priority ? 'eager' : 'lazy'}
-      fetchPriority={priority ? 'high' : 'auto'}
+      {...({ fetchpriority: priority ? 'high' : 'auto' } as React.HTMLAttributes<HTMLImageElement>)}
       decoding="async"
     />
   </span>

@@ -4,12 +4,14 @@ import {
   ASSISTANT_MIN_MARGIN,
   AssistantAnchor,
   AssistantPosition,
+  AssistantPositionPreset,
   anchorFromTopLeft,
   assistantAnchorStorageKey,
   clampAssistantPosition,
   clearStoredAssistantAnchor,
   defaultAssistantAnchor,
   positionFromAnchor,
+  positionForPreset,
   readStoredAssistantAnchor,
   storeAssistantAnchor
 } from '../services/assistantPosition';
@@ -44,6 +46,7 @@ export interface DraggableAssistant {
   consumeDrag: () => boolean;
   handleKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void;
   resetPosition: () => void;
+  setPreset: (preset: AssistantPositionPreset) => void;
 }
 
 interface Size { width: number; height: number }
@@ -345,6 +348,14 @@ export function useDraggableAssistant({
     movedRef.current = true;
   }, [anchorStorageKey, elementSize, margin, syncFromAnchor]);
 
+  const setPreset = useCallback((preset: AssistantPositionPreset) => {
+    const element = elementSize();
+    if (element.width === 0 || element.height === 0) return;
+    const next = positionForPreset(preset, viewportSize(), element, margin);
+    applyPosition(next);
+    commitAnchor(anchorFromTopLeft(next, element));
+  }, [applyPosition, commitAnchor, elementSize, margin]);
+
   return {
     containerRef,
     style: position
@@ -355,6 +366,7 @@ export function useDraggableAssistant({
     startDrag,
     consumeDrag,
     handleKeyDown,
-    resetPosition
+    resetPosition,
+    setPreset
   };
 }

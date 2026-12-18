@@ -48,6 +48,7 @@ export const InternsAssistantPage: React.FC = () => {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [providerStatus, setProviderStatus] = useState(() => aiProvider.getStatus());
   const abortControllerRef = useRef<AbortController | null>(null);
+  const requestSequenceRef = useRef(0);
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -74,6 +75,13 @@ export const InternsAssistantPage: React.FC = () => {
     setLoading(false);
   };
 
+  const handleClearChat = () => {
+    requestSequenceRef.current += 1;
+    handleStop();
+    setInput('');
+    setMessages(messages.slice(0, 1));
+  };
+
   const submitQuery = async (queryText: string) => {
     const query = queryText.trim();
     if (!query || loading) return;
@@ -90,6 +98,7 @@ export const InternsAssistantPage: React.FC = () => {
     setLoading(true);
 
     const controller = new AbortController();
+    const requestSequence = ++requestSequenceRef.current;
     abortControllerRef.current = controller;
 
     try {
@@ -102,6 +111,7 @@ export const InternsAssistantPage: React.FC = () => {
         if (controller.signal.aborted) throw err;
         response = internsRagService.query(query, history);
       }
+      if (requestSequence !== requestSequenceRef.current) return;
       const assistantMsg: ChatMessage = {
         id: `msg-${Date.now() + 1}`,
         sender: 'assistant',
@@ -115,6 +125,7 @@ export const InternsAssistantPage: React.FC = () => {
       };
       setMessages(prev => [...prev, assistantMsg]);
     } catch {
+      if (requestSequence !== requestSequenceRef.current) return;
       setMessages(prev => [
         ...prev,
         {
@@ -126,8 +137,10 @@ export const InternsAssistantPage: React.FC = () => {
         }
       ]);
     } finally {
-      abortControllerRef.current = null;
-      setLoading(false);
+      if (requestSequence === requestSequenceRef.current) {
+        abortControllerRef.current = null;
+        setLoading(false);
+      }
     }
   };
 
@@ -163,7 +176,7 @@ export const InternsAssistantPage: React.FC = () => {
         <Button
           type="button"
           variant="secondary"
-          onClick={() => { handleStop(); setMessages(messages.slice(0, 1)); }}
+          onClick={handleClearChat}
           className="text-xs py-1.5 px-3 flex items-center gap-1.5"
         >
           <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />

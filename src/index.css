@@ -8,6 +8,10 @@
   --color-surface-subtle: #0f172a;
   --color-border: #374151;
   --color-border-subtle: #1f2937;
+  --color-ink-primary: #f3f4f6;
+  --color-ink-secondary: #d1d5db;
+  --color-ink-muted: #9ca3af;
+  --color-logo-backdrop: #111827;
   --color-primary-blue: #2563eb;
   --color-accent-orange: #f97316;
   --color-accent-teal: #2dd4bf;
@@ -20,6 +24,9 @@ html.light {
   --color-surface-subtle: #f1f5f9;
   --color-border: #cbd5e1;
   --color-border-subtle: #e2e8f0;
+  --color-ink-primary: #0f172a;
+  --color-ink-secondary: #334155;
+  --color-ink-muted: #475569;
 }
 
 html {
@@ -30,7 +37,7 @@ body {
   margin: 0;
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   background-color: var(--color-canvas);
-  color: #f3f4f6;
+  color: var(--color-ink-primary);
   overflow-x: hidden;
   /* Prevent mobile viewport from causing horizontal scroll on page load */
   width: 100%;
@@ -64,8 +71,8 @@ svg {
 }
 
 html.light body {
-  background-color: #f8fafc;
-  color: #0f172a;
+  background-color: var(--color-canvas);
+  color: var(--color-ink-primary);
 }
 
 /* Global accessible focus ring (WCAG 2.2 AA) */
@@ -75,7 +82,7 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 [tabindex]:focus-visible {
-  outline: 2px solid #f97316;
+  outline: 2px solid #c2410c;
   outline-offset: 2px;
 }
 
@@ -164,14 +171,14 @@ html.light .bg-\[\#0b0f17\],
 html.light .bg-\[\#090d16\],
 html.light .bg-slate-950,
 html.light .bg-gray-950 {
-  background-color: #f8fafc !important;
+  background-color: var(--color-canvas) !important;
 }
 
 html.light .bg-\[\#111827\]\/80,
 html.light .bg-\[\#0f172a\]\/40,
 html.light .bg-gray-950\/80,
 html.light .bg-slate-950\/80 {
-  background-color: rgba(241, 245, 249, 0.94) !important;
+  background-color: color-mix(in srgb, var(--color-surface-subtle) 94%, transparent) !important;
 }
 
 html.light .bg-\[\#1f2937\],
@@ -189,7 +196,7 @@ html.light .bg-slate-900\/60,
 html.light .bg-\[\#1f2937\]\/95,
 html.light .bg-\[\#1f2937\]\/90,
 html.light .bg-\[\#1f2937\]\/60 {
-  background-color: #ffffff !important;
+  background-color: var(--color-surface) !important;
 }
 
 html.light .bg-gray-800,
@@ -199,7 +206,7 @@ html.light .bg-\[\#202020\],
 html.light .bg-gray-800\/80,
 html.light .bg-gray-800\/60,
 html.light .bg-gray-800\/40 {
-  background-color: #f1f5f9 !important;
+  background-color: var(--color-surface-subtle) !important;
 }
 
 html.light .from-gray-800,
@@ -231,9 +238,8 @@ html.light .to-black {
 }
 
 html.light .brand-logo-frame {
-  background-color: #0f172a;
-  padding: 0.25rem 0.625rem;
-  border-radius: 0.5rem;
+  background-color: var(--color-logo-backdrop);
+  box-shadow: 0 0 0 1px var(--color-border-subtle);
 }
 
 html.light .border-gray-800,
@@ -247,11 +253,11 @@ html.light .border-\[\#292d32\],
 html.light .border-\[\#1f2937\],
 html.light .border-\[\#30343a\],
 html.light .border-\[\#333\] {
-  border-color: #cbd5e1 !important;
+  border-color: var(--color-border) !important;
 }
 
 html.light .divide-gray-800\/80 > :not([hidden]) ~ :not([hidden]) {
-  border-color: #e2e8f0 !important;
+  border-color: var(--color-border-subtle) !important;
 }
 
 /* Primary & Secondary Ink in Light Mode */
@@ -260,29 +266,48 @@ html.light .text-gray-100,
 html.light .text-gray-200,
 html.light .text-slate-100,
 html.light .text-slate-200 {
-  color: #0f172a;
+  color: var(--color-ink-primary);
 }
 
 html.light .text-gray-300,
 html.light .text-slate-300 {
-  color: #334155;
+  color: var(--color-ink-secondary);
 }
 
 html.light .text-gray-400,
 html.light .text-slate-400,
 html.light .text-gray-500,
 html.light .text-slate-500 {
-  color: #475569;
+  color: var(--color-ink-muted);
 }
 
 /* Preserve crisp white ink on solid colored CTAs & badges in Light Mode */
+html.light .bg-blue-500 { background-color: #1d4ed8 !important; }
+html.light .bg-orange-500,
+html.light .bg-orange-600 { background-color: #c2410c !important; }
+html.light .bg-red-500 { background-color: #b91c1c !important; }
+html.light .bg-purple-500 { background-color: #7e22ce !important; }
+html.light .bg-green-500 { background-color: #15803d !important; }
+html.light .bg-teal-500,
+html.light .bg-teal-600 { background-color: #0f766e !important; }
+html.light .hover\:bg-blue-500:hover { background-color: #1d4ed8 !important; }
+html.light .hover\:bg-orange-400:hover,
+html.light .hover\:bg-orange-500:hover { background-color: #b45309 !important; }
+html.light .hover\:bg-red-500:hover { background-color: #991b1b !important; }
+html.light .hover\:bg-teal-500:hover { background-color: #115e59 !important; }
 html.light .bg-blue-600,
 html.light .bg-blue-700,
+html.light .bg-blue-500,
 html.light .bg-orange-500,
 html.light .bg-orange-600,
 html.light .bg-emerald-600,
+html.light .bg-red-500,
 html.light .bg-red-600,
 html.light .bg-purple-600,
+html.light .bg-purple-500,
+html.light .bg-green-500,
+html.light .bg-teal-500,
+html.light .bg-teal-600,
 html.light .bg-gradient-blue-cta,
 html.light .bg-gradient-orange-cta,
 html.light [class*="from-blue-600"],
@@ -293,16 +318,105 @@ html.light [class*="from-purple-600"] {
   color: #ffffff !important;
 }
 
+html.light [class*="from-orange-500"] {
+  --tw-gradient-from: #c2410c var(--tw-gradient-from-position) !important;
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
+}
+
+html.light [class*="to-orange-600"] {
+  --tw-gradient-to: #b45309 var(--tw-gradient-to-position) !important;
+}
+
+html.light [class*="from-orange-600"] {
+  --tw-gradient-from: #c2410c var(--tw-gradient-from-position) !important;
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
+}
+
+html.light [class*="from-blue-600"] {
+  --tw-gradient-from: #1d4ed8 var(--tw-gradient-from-position) !important;
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
+}
+
+html.light .hover\:from-blue-500:hover {
+  --tw-gradient-from: #1d4ed8 var(--tw-gradient-from-position) !important;
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
+}
+
+html.light .hover\:to-blue-600:hover {
+  --tw-gradient-to: #1d4ed8 var(--tw-gradient-to-position) !important;
+}
+
+html.light .hover\:from-orange-400:hover {
+  --tw-gradient-from: #b45309 var(--tw-gradient-from-position) !important;
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
+}
+
+html.light .hover\:to-orange-500:hover {
+  --tw-gradient-to: #c2410c var(--tw-gradient-to-position) !important;
+}
+
+html.light [class*="via-indigo-600"] {
+  --tw-gradient-via: #4338ca var(--tw-gradient-via-position) !important;
+}
+
+html.light [class*="to-purple-600"] {
+  --tw-gradient-to: #6b21a8 var(--tw-gradient-to-position) !important;
+}
+
+html.light [class*="via-amber-600"] {
+  --tw-gradient-via: #92400e var(--tw-gradient-via-position) !important;
+}
+
+html.light [class*="to-emerald-600"] {
+  --tw-gradient-to: #047857 var(--tw-gradient-to-position) !important;
+}
+
 html.light .bg-blue-600 *,
+html.light .bg-blue-500 *,
 html.light .bg-orange-500 *,
 html.light .bg-orange-600 *,
 html.light .bg-emerald-600 *,
 html.light .bg-red-600 *,
+html.light .bg-red-500 *,
 html.light .bg-purple-600 *,
+html.light .bg-purple-500 *,
+html.light .bg-green-500 *,
+html.light .bg-teal-500 *,
+html.light .bg-teal-600 *,
 html.light [class*="from-blue-600"] *,
 html.light [class*="from-orange-500"] *,
 html.light [class*="from-orange-600"] * {
   color: inherit;
+}
+
+/* Hover states keep the same dark ink when their surface becomes light. */
+html.light .hover\:text-white:hover,
+html.light .group:hover .group-hover\:text-white {
+  color: var(--color-ink-primary) !important;
+}
+
+/* Preserve white labels when a coloured control already provides the contrast. */
+html.light .bg-blue-500.hover\:text-white:hover,
+html.light .bg-blue-600.hover\:text-white:hover,
+html.light .bg-orange-500.hover\:text-white:hover,
+html.light .bg-orange-600.hover\:text-white:hover,
+html.light .bg-emerald-600.hover\:text-white:hover,
+html.light .bg-red-500.hover\:text-white:hover,
+html.light .bg-red-600.hover\:text-white:hover,
+html.light .bg-purple-500.hover\:text-white:hover,
+html.light .bg-purple-600.hover\:text-white:hover,
+html.light .bg-green-500.hover\:text-white:hover,
+html.light .bg-teal-500.hover\:text-white:hover,
+html.light .bg-teal-600.hover\:text-white:hover {
+  color: #ffffff !important;
+}
+
+html.light [class*="from-blue-600"].hover\:text-white:hover,
+html.light [class*="from-orange-500"].hover\:text-white:hover,
+html.light [class*="from-orange-600"].hover\:text-white:hover,
+html.light [class*="from-emerald-600"].hover\:text-white:hover,
+html.light [class*="from-purple-600"].hover\:text-white:hover {
+  color: #ffffff !important;
 }
 
 /* High-contrast accessible brand inks for light surfaces */
@@ -335,6 +449,29 @@ html.light .text-purple-300 {
 html.light .text-amber-400,
 html.light .text-amber-300 {
   color: #b45309;
+}
+
+html.light .text-red-400,
+html.light .text-red-300,
+html.light .text-red-200 {
+  color: #b91c1c;
+}
+
+html.light .text-cyan-400,
+html.light .text-cyan-300,
+html.light .text-sky-400,
+html.light .text-sky-300 {
+  color: #0369a1;
+}
+
+html.light .text-yellow-400,
+html.light .text-yellow-300 {
+  color: #a16207;
+}
+
+html.light .text-green-400,
+html.light .text-green-300 {
+  color: #15803d;
 }
 
 html.light input,
