@@ -64,7 +64,7 @@ export const PublicHeader: React.FC = () => {
   };
 
   return (
-    <header className="fixed top-0 left-0 right-0 z-40 h-[65px] bg-[#111827] border-b border-[#1f2937] shadow-md">
+    <header className="site-chrome fixed top-0 left-0 right-0 z-40 h-[65px] border-b shadow-lg">
       <SkipLink />
       <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
         {/* Brand Logo */}

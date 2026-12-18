@@ -46,6 +46,20 @@ describe('assistant portal navigation regressions', () => {
     expect(internsAssistant).toContain("scope: 'interns_os'");
   });
 
+  it('keeps expanded workspace and return controls on both floating assistants', () => {
+    const publicAssistant = source('components/ai/PublicAIAssistant.tsx');
+    const internsAssistant = source('components/ai/InternsOSAIAssistant.tsx');
+
+    for (const assistant of [publicAssistant, internsAssistant]) {
+      expect(assistant).toContain('assistant-panel-expanded');
+      expect(assistant).toContain('aria-label={isExpanded ?');
+      expect(assistant).toContain('setIsExpanded(value => !value)');
+      expect(assistant).toContain('<AssistantPositionControls');
+      expect(assistant).toContain('aria-label="Start new conversation"');
+      expect(assistant).toContain('aria-label="Reset assistant position"');
+    }
+  });
+
   it('loads the intern portal and both RAG services only when their route or assistant is used', () => {
     const app = source('App.tsx');
     const publicAssistant = source('components/ai/PublicAIAssistant.tsx');

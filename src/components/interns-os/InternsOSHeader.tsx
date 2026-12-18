@@ -45,7 +45,7 @@ export const InternsOSHeader: React.FC<InternsOSHeaderProps> = ({ title, onMenuT
   };
 
   return (
-    <header className="sticky top-0 z-30 flex h-[72px] items-center justify-between gap-2 border-b border-[#292d32] bg-[#080808] px-3 sm:px-4 lg:px-6">
+    <header className="site-chrome sticky top-0 z-30 flex h-[72px] items-center justify-between gap-2 border-b px-3 sm:px-4 lg:px-6">
       <div className="flex min-w-0 items-center gap-2.5">
         <button type="button" onClick={onMenuToggle} aria-label="Open Interns OS navigation" className="rounded p-2 text-gray-300 hover:bg-[#1a1a1a] hover:text-white lg:hidden">
           <Menu className="h-5 w-5" />

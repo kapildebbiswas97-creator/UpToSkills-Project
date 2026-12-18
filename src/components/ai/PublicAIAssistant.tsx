@@ -15,7 +15,9 @@ import {
   RefreshCw,
   GripVertical,
   LocateFixed,
-  Move
+  Move,
+  Maximize2,
+  Minimize2
 } from 'lucide-react';
 import { aiProvider } from '../../services/aiProvider';
 import { useDraggableAssistant } from '../../hooks/useDraggableAssistant';
@@ -40,6 +42,7 @@ interface Message {
 
 export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initiallyOpen = false }) => {
   const [isOpen, setIsOpen] = useState(initiallyOpen);
+  const [isExpanded, setIsExpanded] = useState(false);
   const [showPositionControls, setShowPositionControls] = useState(false);
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<Message[]>([
@@ -75,6 +78,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setIsOpen(false);
+        setIsExpanded(false);
         launcherRef.current?.focus();
       }
     };
@@ -310,7 +314,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
   const panelOffsetY = globalTop - baseTop;
 
   return (
-    <div ref={drag.containerRef} style={drag.style} className="fixed z-50">
+    <div ref={drag.containerRef} style={isExpanded ? { left: '50%', top: '50%', transform: 'translate(-50%, -50%)' } : drag.style} className={`fixed ${isExpanded ? 'z-[60]' : 'z-50'}`}>
       {!isOpen && (
         <button
           ref={launcherRef}
@@ -337,28 +341,30 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
         <div
           role="dialog"
           aria-label="UpToSkills AI Assistant"
-          className="w-[calc(100vw-3rem)] sm:w-[430px] max-w-[min(430px,calc(100vw-3rem))] h-[min(560px,calc(100dvh-5rem))] rounded-2xl bg-[#1f2937] border border-gray-700 shadow-2xl flex flex-col overflow-hidden"
-          style={{ transform: `translate(${panelOffsetX}px, ${panelOffsetY}px)` }}
+          className={`assistant-panel ${isExpanded ? 'assistant-panel-expanded' : 'w-[calc(100vw-3rem)] sm:w-[430px] max-w-[min(430px,calc(100vw-3rem))] h-[min(560px,calc(100dvh-5rem))]'} rounded-2xl border border-gray-700 shadow-2xl flex flex-col overflow-hidden`}
+          style={isExpanded ? undefined : { transform: `translate(${panelOffsetX}px, ${panelOffsetY}px)` }}
         >
-          <div className="bg-gradient-to-r from-gray-900 via-blue-950/60 to-gray-900 p-3.5 sm:p-4 border-b border-gray-700 flex items-center justify-between gap-2">
+          <div className="assistant-workspace-toolbar p-3.5 sm:p-4 border-b border-gray-700 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <button
-                type="button"
-                onPointerDown={drag.startDrag}
-                onKeyDown={drag.handleKeyDown}
-                aria-label="Move AI assistant"
-                title="Drag to move; arrow keys to reposition; Home resets"
-                className={`p-1.5 rounded-lg text-gray-300 hover:text-white hover:bg-gray-800 transition-colors touch-none select-none ${drag.isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
-              >
-                <GripVertical className="w-4 h-4" aria-hidden="true" />
-              </button>
-              <BrandLogo className="w-[72px] sm:w-[88px] shrink-0 rounded" />
+              {!isExpanded && (
+                <button
+                  type="button"
+                  onPointerDown={drag.startDrag}
+                  onKeyDown={drag.handleKeyDown}
+                  aria-label="Move AI assistant"
+                  title="Drag to move; arrow keys to reposition; Home resets"
+                  className={`p-1.5 rounded-lg text-gray-300 hover:text-white hover:bg-gray-800 transition-colors touch-none select-none ${drag.isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+                >
+                  <GripVertical className="w-4 h-4" aria-hidden="true" />
+                </button>
+              )}
+              <BrandLogo className="assistant-logo w-[72px] sm:w-[88px] shrink-0 rounded" />
               <div className="min-w-0">
                 <div className="text-sm font-bold text-white flex items-center gap-1.5 truncate">
                   <span className="truncate">UpToSkills AI</span>
                   <span title="Grounded Verification Enabled" className="shrink-0"><ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" /></span>
                 </div>
-                <div className="text-[10px] sm:text-[11px] text-gray-300 flex items-center gap-1 truncate">
+                <div className="assistant-provider-status text-[10px] sm:text-[11px] text-gray-300 flex items-center gap-1 truncate">
                   <Cpu className="w-3 h-3 text-blue-400 shrink-0" aria-hidden="true" />
                   <span className="truncate">{providerStatus.providerName} · {providerStatus.model}</span>
                 </div>
@@ -368,6 +374,16 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
             <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
+                onClick={() => setIsExpanded(value => !value)}
+                aria-expanded={isExpanded}
+                aria-label={isExpanded ? 'Return to UpToSkills' : 'Expand assistant workspace'}
+                title={isExpanded ? 'Return to UpToSkills' : 'Expand assistant workspace'}
+                className="p-2 rounded-lg text-gray-300 hover:text-white hover:bg-gray-800 transition-colors"
+              >
+                {isExpanded ? <Minimize2 className="w-4 h-4" aria-hidden="true" /> : <Maximize2 className="w-4 h-4" aria-hidden="true" />}
+              </button>
+              {!isExpanded && <button
+                type="button"
                 onClick={() => setShowPositionControls(value => !value)}
                 aria-expanded={showPositionControls}
                 aria-controls="public-assistant-position-controls"
@@ -376,8 +392,8 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
                 className="p-2 rounded-lg text-gray-300 hover:text-white hover:bg-gray-800 transition-colors"
               >
                 <Move className="w-4 h-4" aria-hidden="true" />
-              </button>
-              <button
+              </button>}
+              {!isExpanded && <button
                 type="button"
                 onClick={drag.resetPosition}
                 title="Reset assistant position"
@@ -385,7 +401,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
                 className="p-2 rounded-lg text-gray-300 hover:text-white hover:bg-gray-800 transition-colors"
               >
                 <LocateFixed className="w-4 h-4" />
-              </button>
+              </button>}
               <button
                 type="button"
                 onClick={handleReset}
@@ -397,7 +413,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
               </button>
               <button
                 type="button"
-                onClick={() => setIsOpen(false)}
+                onClick={() => { setIsOpen(false); setIsExpanded(false); }}
                 className="p-2 rounded-lg text-gray-300 hover:text-white hover:bg-gray-800 transition-colors"
                 aria-label="Close AI Assistant"
               >
@@ -406,7 +422,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
             </div>
           </div>
 
-          {showPositionControls && (
+          {showPositionControls && !isExpanded && (
             <AssistantPositionControls
               id="public-assistant-position-controls"
               onSelect={drag.setPreset}
