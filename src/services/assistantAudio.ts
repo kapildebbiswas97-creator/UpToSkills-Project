@@ -4,6 +4,8 @@ import { getApiBaseUrl } from './runtimeConfig';
 export interface AssistantAudioStatus {
   transcriptionConfigured: boolean;
   synthesisConfigured: boolean;
+  realtimeAvailable: boolean;
+  realtimeMessage: string;
   localOnlyByDefault: boolean;
   maxAudioBytes: number;
   note: string;
@@ -44,4 +46,14 @@ export async function synthesizeAssistantSpeech(text: string, scope: 'public' | 
     throw new Error(typeof data?.error === 'string' ? data.error : `Speech synthesis returned HTTP ${response.status}.`);
   }
   return response.blob();
+}
+
+export async function requestAssistantRealtimeVoice(scope: 'public' | 'interns_os'): Promise<void> {
+  const response = await fetch(`${getApiBaseUrl()}/api/ai/audio/realtime?assistant=${scope}`, {
+    method: 'POST', credentials: 'include', headers: headers()
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || data?.success !== true) {
+    throw new Error(typeof data?.error === 'string' ? data.error : `Real-time voice is unavailable (HTTP ${response.status}).`);
+  }
 }

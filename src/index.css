@@ -269,6 +269,31 @@ html.light .assistant-panel-expanded {
 .assistant-transcript-actions button:last-child { border-color: #2563eb; color: #fff; background: #1d4ed8; }
 .assistant-transcript-actions button:disabled { cursor: not-allowed; opacity: .55; }
 .assistant-transcript-cancel { justify-self: start; color: #fecaca; }
+.assistant-brand-canvas { position: relative; isolation: isolate; background-image: radial-gradient(ellipse at 50% 36%, rgba(51, 115, 255, .11), transparent 68%); }
+.assistant-brand-canvas::before { content: ""; position: absolute; z-index: 0; inset: 0; pointer-events: none; background-image: url('/brand/uptoskills-logo.png'); background-position: center; background-repeat: no-repeat; background-size: min(52vw, 460px) auto; opacity: .12; mix-blend-mode: screen; }
+.assistant-brand-canvas > * { position: relative; z-index: 1; }
+html.light .assistant-brand-canvas { background-image: radial-gradient(ellipse at 50% 36%, rgba(59, 130, 246, .08), transparent 70%); }
+html.light .assistant-brand-canvas::before { opacity: .07; mix-blend-mode: multiply; }
+.assistant-voice-message-controls { display: flex; min-width: 0; align-items: center; flex: none; }
+.assistant-voice-message-launch, .assistant-realtime-voice-control { display: inline-flex; min-width: 40px; min-height: 40px; align-items: center; justify-content: center; gap: 8px; padding: 0 12px; border: 1px solid var(--color-border); border-radius: 11px; color: var(--color-ink-secondary); background: var(--color-surface-subtle); transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease; }
+.assistant-voice-message-launch:hover, .assistant-realtime-voice-control:hover { color: var(--color-ink-primary); border-color: #60a5fa; background: var(--color-surface); }
+.assistant-voice-message-launch:focus-visible, .assistant-realtime-voice-control:focus-visible, .assistant-voice-message-controls button:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.assistant-voice-recording-state { display: flex; align-items: center; gap: 7px; min-height: 38px; padding: 3px 7px; border: 1px solid #ef444466; border-radius: 10px; color: var(--color-ink-primary); background: var(--color-surface-subtle); font-size: 11px; white-space: nowrap; }
+.assistant-voice-recording-state button, .assistant-voice-message-actions button { display: inline-flex; min-width: 32px; min-height: 32px; align-items: center; justify-content: center; gap: 5px; border: 1px solid var(--color-border); border-radius: 8px; color: var(--color-ink-primary); background: var(--color-surface); }
+.assistant-voice-recording-dot { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; animation: ai-thinking-dot 850ms infinite alternate; }
+.assistant-voice-message-review { display: grid; gap: 8px; width: 100%; min-width: 0; padding: 10px; border: 1px solid var(--color-border); border-radius: 12px; color: var(--color-ink-primary); background: var(--color-surface-subtle); font-size: 12px; }
+.assistant-voice-message-heading { display: flex; align-items: center; gap: 7px; font-weight: 650; }
+.assistant-voice-message-review audio, .assistant-voice-message-player audio { display: block; width: min(100%, 440px); min-width: 0; height: 40px; }
+.assistant-voice-message-review p, .assistant-voice-message-error { margin: 0; color: #b91c1c; font-size: 11px; line-height: 1.4; }
+.assistant-voice-message-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.assistant-voice-message-actions button { padding: 5px 10px; }
+.assistant-voice-message-actions button:last-child { color: white; background: #1d4ed8; border-color: #1d4ed8; }
+.assistant-voice-message-actions button:disabled, .assistant-voice-message-launch:disabled, .assistant-realtime-voice-control:disabled { cursor: not-allowed; opacity: .5; }
+.assistant-voice-message-player { display: grid; gap: 5px; max-width: 100%; margin-top: 8px; color: currentColor; font-size: 10px; }
+.assistant-voice-message-player > span:last-child { opacity: .8; }
+.assistant-realtime-voice-wrap { position: relative; display: inline-flex; flex: none; align-items: center; }
+.assistant-realtime-voice-error { position: absolute; z-index: 8; right: 0; bottom: calc(100% + 6px); width: min(270px, 72vw); margin: 0; padding: 8px 10px; border: 1px solid var(--color-border); border-radius: 9px; color: var(--color-ink-primary); background: var(--color-surface); box-shadow: 0 8px 24px rgba(15, 23, 42, .18); font-size: 11px; line-height: 1.4; }
+@media (max-width: 480px) { .assistant-brand-canvas::before { background-size: min(78vw, 330px) auto; } .assistant-voice-recording-state { gap: 4px; padding-inline: 5px; font-size: 10px; } }
 .assistant-source-card { background: rgba(15, 23, 42, .8); }
 .assistant-source-title { color: #f1f5f9; }
 .assistant-markdown a { color: #60a5fa; }

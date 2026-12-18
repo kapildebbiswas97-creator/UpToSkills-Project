@@ -1,6 +1,7 @@
 import type { RagResponse } from '../types';
 import { useCallback, useEffect, useState } from 'react';
 import { db } from './databaseService';
+import { deleteAssistantVoiceMessages } from './assistantVoiceMessages';
 import { getApiBaseUrl } from './runtimeConfig';
 
 export interface AssistantMessageRecord {
@@ -11,8 +12,15 @@ export interface AssistantMessageRecord {
   revealedText?: string;
   isRevealing?: boolean;
   responseMeta?: RagResponse;
+  voiceMessage?: VoiceMessageMetadata;
   timestamp: string;
   failedPrompt?: string;
+}
+
+export interface VoiceMessageMetadata {
+  id: string;
+  durationMs: number;
+  mimeType: string;
 }
 
 export interface AssistantConversation {
@@ -136,7 +144,10 @@ export function useAssistantConversations(
           updatedAt: Date.parse(item.updated_at) || Date.now(),
           messages: item.messages.filter((message: any) => (message?.sender === 'user' || message?.sender === 'assistant') && typeof message?.text === 'string').slice(0, 100).map((message: any) => ({
             id: String(message.id || newConversationId()), sender: message.sender, text: message.text.slice(0, 6_000),
-            timestamp: String(message.timestamp || ''), failedPrompt: typeof message.failedPrompt === 'string' ? message.failedPrompt.slice(0, 4_000) : undefined
+            timestamp: String(message.timestamp || ''), failedPrompt: typeof message.failedPrompt === 'string' ? message.failedPrompt.slice(0, 4_000) : undefined,
+            voiceMessage: typeof message.voiceMessage?.id === 'string' && Number.isFinite(message.voiceMessage?.durationMs)
+              ? { id: message.voiceMessage.id, durationMs: Math.max(0, Math.min(180_000, message.voiceMessage.durationMs)), mimeType: String(message.voiceMessage.mimeType || 'audio/webm').slice(0, 80) }
+              : undefined
           }))
         })).slice(0, MAX_CONVERSATIONS);
         if (remote.length) {
@@ -199,6 +210,11 @@ export function useAssistantConversations(
 
   const remove = useCallback((id: string) => {
     const remaining = conversations.filter(conversation => conversation.id !== id);
+    const removed = conversations.find(conversation => conversation.id === id);
+    if (removed) {
+      const voiceIds = removed.messages.map(message => message.voiceMessage?.id).filter((voiceId): voiceId is string => Boolean(voiceId));
+      if (voiceIds.length) void deleteAssistantVoiceMessages(voiceIds).catch(() => undefined);
+    }
     void deleteRemoteConversation(scope, id).catch(() => undefined);
     setConversations(remaining);
     writeAssistantConversations(scope, remaining);

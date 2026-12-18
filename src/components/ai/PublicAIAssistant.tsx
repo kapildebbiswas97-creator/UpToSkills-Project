@@ -36,12 +36,13 @@ import { BrandLogo } from '../common/BrandLogo';
 import { SafeMarkdownRenderer } from './SafeMarkdownRenderer';
 import { AssistantPositionControls } from './AssistantPositionControls';
 import { sanitizeHttpUrl } from '../../services/runtimeConfig';
-import { useAssistantConversations, type AssistantMessageRecord } from '../../services/assistantConversations';
+import { useAssistantConversations, type AssistantMessageRecord, type VoiceMessageMetadata } from '../../services/assistantConversations';
 import { AssistantWorkspaceSidebar } from './AssistantWorkspaceSidebar';
 import { useAssistantVoice } from '../../hooks/useAssistantVoice';
 import { AssistantTranscriptReview } from './AssistantTranscriptReview';
 import type { AssistantDocumentRef } from '../../services/assistantDocuments';
 import { useAssistantDocuments } from '../../hooks/useAssistantDocuments';
+import { AssistantRealtimeVoiceControl, AssistantVoiceMessageComposer, AssistantVoiceMessagePlayer } from './AssistantVoiceMessage';
 
 type Message = AssistantMessageRecord;
 
@@ -64,6 +65,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
   const history = useAssistantConversations('public', PUBLIC_WELCOME);
   const { messages, setMessages } = history;
   const [isTyping, setIsTyping] = useState(false);
+  const [isVoiceMessageRecording, setIsVoiceMessageRecording] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [providerStatus, setProviderStatus] = useState(() => aiProvider.getStatus());
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -219,7 +221,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
     step();
   }, [progressiveRevealEnabled]);
 
-  const submitQuery = async (queryText: string, documentIds: string[] = []): Promise<string | void> => {
+  const submitQuery = async (queryText: string, documentIds: string[] = [], voiceMessage?: VoiceMessageMetadata): Promise<string | void> => {
     const query = queryText.trim();
     if (!query || isTyping) return;
 
@@ -227,6 +229,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
       id: String(Date.now()),
       sender: 'user',
       text: query,
+      voiceMessage,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     };
 
@@ -458,8 +461,8 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
                 type="button"
                 disabled={!voice.canLiveVoice && !voice.isLiveMode}
                 onClick={() => voice.isLiveMode ? voice.stop() : voice.startLive(async transcript => (await submitQuery(transcript, attachment ? [attachment.id] : [])))}
-                aria-label={voice.isLiveMode ? 'Stop voice conversation' : 'Start voice conversation'}
-                title={voice.canLiveVoice ? (voice.isLiveMode ? 'Stop voice conversation' : 'Start voice conversation') : voice.speechAvailabilityMessage}
+                aria-label={voice.isLiveMode ? 'Stop turn-based voice session' : 'Start turn-based voice session'}
+                title={voice.canLiveVoice ? (voice.isLiveMode ? 'Stop turn-based voice session' : 'Start turn-based voice session') : voice.speechAvailabilityMessage}
                 className={`p-2 rounded-lg transition-colors disabled:opacity-40 ${voice.isLiveMode ? 'bg-red-600 text-white' : 'text-gray-300 hover:text-white hover:bg-gray-800'}`}
               >{voice.isLiveMode ? <MicOff size={17} /> : <Mic size={17} />}</button>}
               {voice.isSpeaking && <>
@@ -519,7 +522,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
             role="log"
             aria-live="polite"
             aria-label="AI conversation messages"
-            className="flex-1 overflow-y-auto p-4 space-y-3.5 bg-[#111827]/80 overscroll-contain"
+            className="assistant-brand-canvas flex-1 overflow-y-auto p-4 space-y-3.5 bg-[#111827]/80 overscroll-contain"
           >
             {messages.map(msg => (
               <div
@@ -534,6 +537,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
                   }`}
                 >
                   <SafeMarkdownRenderer content={msg.revealedText ?? msg.text} />
+                  {msg.voiceMessage && <AssistantVoiceMessagePlayer message={msg.voiceMessage} />}
 
                   {msg.sender === 'assistant' && msg.id !== 'welcome' && (
                     <div className="mt-2 pt-1.5 border-t border-gray-700/50 flex flex-wrap items-center justify-between gap-2 text-[10px] text-gray-400">
@@ -688,11 +692,13 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
             {documentLibrary.documents.filter(document => document.status === 'failed').map(document => <p key={document.id} className="assistant-attachment-error" role="status">{document.name}: server processing failed ({document.errorCode || 'unknown error'}).</p>)}
             {documentLibrary.isUploading && <p className="assistant-transcript-status" role="status">Uploading and processing document securely…</p>}
             <AssistantTranscriptReview draft={voice.transcriptDraft} isListening={voice.isListening} isProcessing={voice.isProcessingAudio} onDraftChange={voice.setTranscriptDraft} onConfirm={() => void voice.confirmTranscript()} onDiscard={voice.discardTranscript} onCancelRecording={voice.cancelRecording} />
+          <AssistantRealtimeVoiceControl scope="public" message={voice.audioStatus?.realtimeMessage || 'Real-time voice is not configured on this server.'} />
+          <AssistantVoiceMessageComposer scope="public" disabled={isTyping || voice.isListening || voice.isProcessingAudio} canSend={voice.canRecordAudio} unavailableMessage={voice.speechAvailabilityMessage} onRecordingChange={setIsVoiceMessageRecording} onSend={(transcript, metadata) => submitQuery(transcript, attachment ? [attachment.id] : [], metadata)} />
             <div className="flex items-center gap-2">
             <input ref={fileInputRef} type="file" accept=".pdf,.doc,.docx,.txt,.md,.csv,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.webp,.tif,.tiff" className="sr-only" onChange={event => void handleAttachment(event)} aria-label="Attach a supported document" />
             <button type="button" disabled={documentLibrary.isUploading} onClick={() => fileInputRef.current?.click()} aria-label="Attach document" title="Attach a supported document" className="p-2 rounded-xl text-gray-300 hover:text-white hover:bg-gray-800 disabled:opacity-50"><Paperclip size={17} /></button>
             {documentLibrary.documents.some(document => document.status === 'ready') && <select aria-label="Choose an uploaded document" value={attachment?.id || ''} onChange={event => setAttachment(documentLibrary.documents.find(document => document.id === event.target.value && document.status === 'ready') || null)} className="max-w-[130px] min-w-0 rounded-lg border border-gray-700 bg-gray-900 px-2 py-2 text-[10px] text-white"><option value="">My documents</option>{documentLibrary.documents.filter(document => document.status === 'ready').map(document => <option key={document.id} value={document.id}>{document.name}</option>)}</select>}
-            <button type="button" disabled={!voice.canRecordAudio || (!voice.isListening && voice.isProcessingAudio)} onClick={() => voice.isListening ? voice.stopRecording() : voice.start(async transcript => { setInput(transcript); return await submitQuery(transcript, attachment ? [attachment.id] : []); })} aria-label={voice.isListening ? 'Stop voice input' : 'Start voice input'} title={voice.canRecordAudio ? 'Record and send audio' : voice.speechAvailabilityMessage} className={`p-2 rounded-xl text-gray-300 hover:text-white hover:bg-gray-800 disabled:opacity-40 ${voice.isListening ? 'text-red-400 animate-pulse' : ''}`}>
+            <button type="button" disabled={isVoiceMessageRecording || !voice.canRecordAudio || (!voice.isListening && voice.isProcessingAudio)} onClick={() => voice.isListening ? voice.stopRecording() : voice.start(async transcript => { setInput(transcript); return await submitQuery(transcript, attachment ? [attachment.id] : []); })} aria-label={voice.isListening ? 'Stop voice input' : 'Start voice input'} title={voice.canRecordAudio ? 'Record and send audio' : voice.speechAvailabilityMessage} className={`p-2 rounded-xl text-gray-300 hover:text-white hover:bg-gray-800 disabled:opacity-40 ${voice.isListening ? 'text-red-400 animate-pulse' : ''}`}>
               {voice.isListening ? <MicOff size={17} /> : <Mic size={17} />}
             </button>
             <label htmlFor="public-ai-input" className="sr-only">Ask the UpToSkills AI Assistant</label>

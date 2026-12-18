@@ -32,6 +32,8 @@ export function speechServiceStatus() {
   return {
     transcriptionConfigured: Boolean(configuredBase(process.env.SPEECH_STT_BASE_URL)),
     synthesisConfigured: Boolean(configuredBase(process.env.SPEECH_TTS_BASE_URL)),
+    realtimeAvailable: false,
+    realtimeMessage: 'Real-time voice sessions are unavailable: this server has no configured WebRTC or bidirectional audio transport. Recorded voice messages and turn-based speech remain separate features.',
     localOnlyByDefault: process.env.SPEECH_ALLOW_REMOTE !== 'true',
     maxAudioBytes: MAX_AUDIO_BYTES,
     note: 'Audio provider credentials remain server-side. Remote endpoints require SPEECH_ALLOW_REMOTE=true.'

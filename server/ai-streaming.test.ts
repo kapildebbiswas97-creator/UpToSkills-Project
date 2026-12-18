@@ -70,4 +70,20 @@ describe('AI gateway streaming transport', () => {
     expect(decision.status).toBe(401);
     expect((await decision.json()).code).toBe('authentication_required');
   });
+
+  it('reports real-time voice as unavailable when no bidirectional transport is configured', async () => {
+    const status = await fetch(`${baseUrl}/api/ai/audio/status`);
+    expect(status.status).toBe(200);
+    expect((await status.json()).speech).toMatchObject({ realtimeAvailable: false });
+
+    const response = await fetch(`${baseUrl}/api/ai/audio/realtime?assistant=public`, { method: 'POST' });
+    expect(response.status).toBe(501);
+    expect(await response.json()).toMatchObject({ success: false, code: 'realtime_voice_unavailable' });
+  });
+
+  it('keeps Interns OS authorization on the real-time voice boundary', async () => {
+    const response = await fetch(`${baseUrl}/api/ai/audio/realtime?assistant=interns_os`, { method: 'POST' });
+    expect(response.status).toBe(401);
+    expect((await response.json()).code).toBe('authentication_required');
+  });
 });

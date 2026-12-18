@@ -371,6 +371,13 @@ export function createServer(options: ServerOptions = {}): http.Server {
         return sendJson(res, 200, { success: true, speech: speechServiceStatus() });
       }
 
+      if (pathname === '/api/ai/audio/realtime' && method === 'POST') {
+        const assistant = parsedUrl.searchParams.get('assistant') || 'public';
+        await authorizeAssistantAudio(req, assistant);
+        const status = speechServiceStatus();
+        return sendJson(res, 501, { success: false, code: 'realtime_voice_unavailable', error: status.realtimeMessage });
+      }
+
       if (pathname === '/api/ai/audio/transcriptions' && method === 'POST') {
         const assistant = parsedUrl.searchParams.get('assistant') || 'public';
         await authorizeAssistantAudio(req, assistant);
