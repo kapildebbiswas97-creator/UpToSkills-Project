@@ -92,8 +92,59 @@ export const SafeMarkdownRenderer: React.FC<SafeMarkdownRendererProps> = ({ cont
 
     if (plainChunk) {
       const lines = plainChunk.split('\n');
+      let listType: 'ul' | 'ol' | null = null;
+      let listItems: React.ReactNode[] = [];
+      let listStartKey = '';
+
+      const flushList = () => {
+        if (!listType || listItems.length === 0) return;
+        if (listType === 'ul') {
+          elements.push(
+            <ul key={`ul-${listStartKey}`} className="list-disc pl-5 space-y-1 text-gray-200">
+              {listItems}
+            </ul>
+          );
+        } else {
+          elements.push(
+            <ol key={`ol-${listStartKey}`} className="list-decimal pl-5 space-y-1 text-gray-200">
+              {listItems}
+            </ol>
+          );
+        }
+        listType = null;
+        listItems = [];
+      };
+
       lines.forEach((line, lineIdx) => {
         const key = `${i}-${lineIdx}`;
+        if (line.startsWith('- ')) {
+          if (listType !== 'ul') {
+            flushList();
+            listType = 'ul';
+            listStartKey = key;
+          }
+          listItems.push(
+            <li key={key} className="leading-relaxed">
+              {renderInlineMarkdown(line.slice(2))}
+            </li>
+          );
+          return;
+        }
+        if (/^\d+\.\s/.test(line)) {
+          if (listType !== 'ol') {
+            flushList();
+            listType = 'ol';
+            listStartKey = key;
+          }
+          listItems.push(
+            <li key={key} className="leading-relaxed">
+              {renderInlineMarkdown(line.replace(/^\d+\.\s/, ''))}
+            </li>
+          );
+          return;
+        }
+
+        flushList();
         if (line.startsWith('### ')) {
           elements.push(
             <h4 key={key} className="font-bold text-white text-xs mt-2 mb-1">
@@ -106,18 +157,6 @@ export const SafeMarkdownRenderer: React.FC<SafeMarkdownRendererProps> = ({ cont
               {line.slice(3)}
             </h3>
           );
-        } else if (line.startsWith('- ')) {
-          elements.push(
-            <li key={key} className="ml-4 list-disc text-gray-200">
-              {renderInlineMarkdown(line.slice(2))}
-            </li>
-          );
-        } else if (/^\d+\.\s/.test(line)) {
-          elements.push(
-            <li key={key} className="ml-4 list-decimal text-gray-200">
-              {renderInlineMarkdown(line.replace(/^\d+\.\s/, ''))}
-            </li>
-          );
         } else if (line.trim() === '') {
           elements.push(<div key={key} className="h-1.5" />);
         } else {
@@ -128,6 +167,8 @@ export const SafeMarkdownRenderer: React.FC<SafeMarkdownRendererProps> = ({ cont
           );
         }
       });
+
+      flushList();
     }
 
     if (code !== undefined) {
@@ -135,5 +176,5 @@ export const SafeMarkdownRenderer: React.FC<SafeMarkdownRendererProps> = ({ cont
     }
   }
 
-  return <div className="space-y-1">{elements}</div>;
+  return <div className="assistant-markdown space-y-1">{elements}</div>;
 };

@@ -34,7 +34,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       root.classList.remove('light');
       root.setAttribute('data-theme', 'dark');
       root.style.colorScheme = 'dark';
-      metaTheme?.setAttribute('content', '#111827');
+      metaTheme?.setAttribute('content', '#070b16');
     } else {
       root.classList.add('light');
       root.classList.remove('dark');
