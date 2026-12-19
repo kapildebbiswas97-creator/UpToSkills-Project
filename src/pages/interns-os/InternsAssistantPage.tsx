@@ -70,7 +70,21 @@ export const InternsAssistantPage: React.FC = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [providerStatus, setProviderStatus] = useState(() => aiProvider.getStatus());
-  const voice = useAssistantVoice('interns_os');
+  const voice = useAssistantVoice('interns_os', {
+    onInterruptAI: () => {
+      requestSequenceRef.current += 1;
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+      loadingRef.current = false;
+      setLoading(false);
+    }
+  });
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+  const loadingRef = useRef(loading);
+  loadingRef.current = loading;
+  const attachmentRef = useRef(attachment);
+  attachmentRef.current = attachment;
   const abortControllerRef = useRef<AbortController | null>(null);
   const requestSequenceRef = useRef(0);
   const conversationRef = useRef<HTMLDivElement>(null);
@@ -172,7 +186,7 @@ export const InternsAssistantPage: React.FC = () => {
 
   const submitQuery = async (queryText: string, documentIds: string[] = [], voiceMessage?: VoiceMessageMetadata): Promise<string | void> => {
     const query = queryText.trim();
-    if (!query || loading) return;
+    if (!query || loadingRef.current) return;
 
     const userMsg: ChatMessage = {
       id: `msg-${Date.now()}`,
@@ -184,6 +198,7 @@ export const InternsAssistantPage: React.FC = () => {
 
     setMessages(prev => [...prev, userMsg]);
     setInput('');
+    loadingRef.current = true;
     setLoading(true);
 
     const controller = new AbortController();
@@ -193,7 +208,7 @@ export const InternsAssistantPage: React.FC = () => {
 
     try {
       const { internsRagService } = await import('../../services/internsRagService');
-      const history = messages.map(m => ({ role: m.sender, content: m.text }));
+      const history = messagesRef.current.map(m => ({ role: m.sender, content: m.text }));
       let response;
       try {
         response = await internsRagService.queryAsync(query, history, {
@@ -235,6 +250,7 @@ export const InternsAssistantPage: React.FC = () => {
     } finally {
       if (requestSequence === requestSequenceRef.current) {
         abortControllerRef.current = null;
+        loadingRef.current = false;
         setLoading(false);
       }
     }
@@ -242,6 +258,7 @@ export const InternsAssistantPage: React.FC = () => {
 
   const handleSend = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (voice.isSpeaking) voice.stopSpeaking();
     const query = attachment ? (input.trim() || `Summarize the uploaded document ${attachment.name}.`) : input;
     setAttachmentError('');
     await submitQuery(query, attachment ? [attachment.id] : []);
@@ -321,7 +338,11 @@ export const InternsAssistantPage: React.FC = () => {
           <p className="text-xs text-slate-400">
             Automated internal guidance for onboarding, task workflows, attendance tracking, and platform policies.
           </p>
-          {(voice.isListening || loading || voice.isSpeaking) && <p className="assistant-voice-state mt-2" role="status">{voice.isListening ? 'Listening' : loading ? 'Processing' : voice.isPaused ? 'Audio paused' : 'Speaking'}</p>}
+          {(voice.voiceState !== 'idle' || loading) && (
+            <p className="assistant-voice-state mt-2" role="status">
+              {voice.voiceStateLabel || (loading ? 'Processing…' : '')}
+            </p>
+          )}
           {voice.voiceError && <p className="assistant-attachment-error mt-2" role="status">{voice.voiceError}</p>}
           {!voice.voiceError && voice.speechAvailabilityMessage && <p className="assistant-availability-note mt-2" role="status">{voice.speechAvailabilityMessage}</p>}
         </div>
@@ -335,9 +356,9 @@ export const InternsAssistantPage: React.FC = () => {
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
             Clear Chat
           </Button>
-          {isExpanded && voice.audioStatus?.realtimeAvailable && <button type="button" onClick={() => voice.isLiveMode ? voice.stop() : voice.startLive(async transcript => (await submitQuery(transcript, attachment ? [attachment.id] : [])))} aria-label={voice.isLiveMode ? 'Stop voice conversation' : 'Start voice conversation'} title="Start live voice conversation" className={`p-2 rounded-lg ${voice.isLiveMode ? 'bg-red-600 text-white' : 'text-slate-300 hover:bg-slate-800'}`}><Headphones size={17} aria-hidden="true" /></button>}
+          {isExpanded && (voice.canLiveVoice || voice.isLiveMode) && <button type="button" onClick={() => voice.isLiveMode ? voice.stop() : voice.startLive(async transcript => (await submitQuery(transcript, attachmentRef.current ? [attachmentRef.current.id] : [])))} aria-label={voice.isLiveMode ? 'End voice conversation' : 'Start voice conversation'} title="Start voice conversation" className={`p-2 rounded-lg ${voice.isLiveMode ? 'bg-red-600 text-white' : 'text-slate-300 hover:bg-slate-800'}`}><Headphones size={17} aria-hidden="true" /></button>}
           {voice.isSpeaking && <button type="button" onClick={voice.isPaused ? voice.resumePlayback : voice.pausePlayback} aria-label={voice.isPaused ? 'Resume audio playback' : 'Pause audio playback'} className="p-2 rounded-lg text-slate-300 hover:bg-slate-800">{voice.isPaused ? <Play size={17} /> : <Pause size={17} />}</button>}
-          {voice.isSpeaking && <button type="button" onClick={voice.stop} aria-label="Stop audio playback" className="p-2 rounded-lg text-slate-300 hover:bg-slate-800"><VolumeX size={17} /></button>}
+          {voice.isSpeaking && <button type="button" onClick={voice.stopSpeaking} aria-label="Stop audio playback" className="p-2 rounded-lg text-slate-300 hover:bg-slate-800"><VolumeX size={17} /></button>}
         </div>
       </div>
 
@@ -508,8 +529,35 @@ export const InternsAssistantPage: React.FC = () => {
           {attachmentError && <p className="assistant-attachment-error" role="status">{attachmentError}</p>}
           {documentLibrary.documents.filter(document => document.status === 'failed').map(document => <p key={document.id} className="assistant-attachment-error" role="status">{document.name}: server processing failed ({document.errorCode || 'unknown error'}).</p>)}
           {documentLibrary.isUploading && <p className="assistant-transcript-status" role="status">Uploading and processing document securely…</p>}
-          <AssistantTranscriptReview draft={voice.transcriptDraft} isListening={voice.isListening} isProcessing={voice.isProcessingAudio} onDraftChange={voice.setTranscriptDraft} onConfirm={() => void voice.confirmTranscript()} onDiscard={voice.discardTranscript} onCancelRecording={voice.cancelRecording} />
-          <AssistantRealtimeVoiceControl scope="interns_os" available={voice.audioStatus?.realtimeAvailable === true} message={voice.audioStatus?.realtimeMessage || 'Real-time voice is not configured on this server.'} />
+          <AssistantTranscriptReview
+            draft={voice.transcriptDraft}
+            interimTranscript={voice.interimTranscript}
+            voiceState={voice.voiceState}
+            isListening={voice.isListening && !voice.isLiveMode}
+            isProcessing={voice.isProcessingAudio && !voice.isLiveMode}
+            onDraftChange={voice.setTranscriptDraft}
+            onConfirm={() => void voice.confirmTranscript()}
+            onDiscard={voice.discardTranscript}
+            onCancelRecording={voice.cancelRecording}
+          />
+          <AssistantRealtimeVoiceControl
+            available={voice.canLiveVoice}
+            message={voice.speechAvailabilityMessage}
+            isLiveMode={voice.isLiveMode}
+            voiceState={voice.voiceState}
+            voiceStateLabel={voice.voiceStateLabel}
+            interimTranscript={voice.interimTranscript}
+            isMuted={voice.isMuted}
+            isSpeaking={voice.isSpeaking}
+            isPaused={voice.isPaused}
+            onStart={() => void voice.startLive(async transcript => (await submitQuery(transcript, attachmentRef.current ? [attachmentRef.current.id] : [])))}
+            onEnd={voice.stop}
+            onToggleMute={voice.toggleMute}
+            onInterrupt={voice.interrupt}
+            onPausePlayback={voice.pausePlayback}
+            onResumeConversation={voice.resumeConversation}
+            onStopSpeaking={voice.stopSpeaking}
+          />
           <div className="assistant-composer-row flex items-center gap-2 sm:gap-3 min-w-0">
           <input ref={fileInputRef} type="file" accept=".pdf,.doc,.docx,.txt,.md,.csv,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.webp,.tif,.tiff" className="sr-only" onChange={event => void handleAttachment(event)} aria-label="Attach a supported document" />
           <label htmlFor="interns-page-ai-input" className="sr-only">Ask Interns OS Assistant</label>
@@ -526,8 +574,25 @@ export const InternsAssistantPage: React.FC = () => {
           <div className="assistant-composer-control-group flex items-center justify-center gap-1 shrink-0">
             <button type="button" disabled={documentLibrary.isUploading} onClick={() => fileInputRef.current?.click()} aria-label="Attach document" title="Attach a supported document" className="shrink-0 p-2 rounded-xl text-slate-300 hover:bg-slate-800 disabled:opacity-50"><Paperclip size={17} /></button>
             {documentLibrary.documents.some(document => document.status === 'ready') && <select aria-label="Choose an uploaded document" value={attachment?.id || ''} onChange={event => { setAttachment(documentLibrary.documents.find(document => document.id === event.target.value && document.status === 'ready') || null); setAttachmentError(''); }} className="max-w-[130px] min-w-0 rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-[10px] text-white"><option value="">My documents</option>{documentLibrary.documents.filter(document => document.status === 'ready').map(document => <option key={document.id} value={document.id}>{document.name}</option>)}</select>}
-            <AssistantVoiceMessageComposer scope="interns_os" disabled={loading || voice.isListening || voice.isProcessingAudio} canSend={voice.canRecordAudio} unavailableMessage={voice.speechAvailabilityMessage} onRecordingChange={setIsVoiceMessageRecording} onSend={(transcript, metadata) => submitQuery(transcript, attachment ? [attachment.id] : [], metadata)} />
-            <button type="button" disabled={isVoiceMessageRecording || !voice.canRecordAudio || (!voice.isListening && voice.isProcessingAudio)} onClick={() => voice.isListening ? voice.stopRecording() : voice.start(async transcript => { setInput(transcript); return await submitQuery(transcript, attachment ? [attachment.id] : []); })} aria-label={voice.isListening ? 'Stop voice transcription' : 'Start voice transcription'} title={voice.canRecordAudio ? 'Record speech and review its transcript' : voice.speechAvailabilityMessage} className={`shrink-0 p-2 rounded-xl text-slate-300 hover:bg-slate-800 disabled:opacity-40 ${voice.isListening ? 'text-red-400 animate-pulse' : ''}`}><AudioLines size={17} aria-hidden="true" /></button>
+            <AssistantVoiceMessageComposer
+              scope="interns_os"
+              disabled={loading || voice.isListening || voice.isProcessingAudio || voice.isLiveMode}
+              canSend={voice.canRecordVoiceMessage}
+              serverSttAvailable={voice.serverSttAvailable}
+              unavailableMessage={voice.speechAvailabilityMessage}
+              onRecordingChange={setIsVoiceMessageRecording}
+              onSend={(transcript, metadata) => submitQuery(transcript, attachmentRef.current ? [attachmentRef.current.id] : [], metadata)}
+            />
+            <button
+              type="button"
+              disabled={isVoiceMessageRecording || voice.isLiveMode || !voice.canRecordAudio || (!voice.isListening && voice.isProcessingAudio)}
+              onClick={() => voice.isListening ? voice.stopRecording() : void voice.start(async transcript => await submitQuery(transcript, attachmentRef.current ? [attachmentRef.current.id] : []))}
+              aria-label={voice.isListening ? 'Stop voice transcription' : 'Start voice transcription'}
+              title={voice.canRecordAudio ? 'Record speech and review its transcript' : voice.speechAvailabilityMessage}
+              className={`shrink-0 p-2 rounded-xl text-slate-300 hover:bg-slate-800 disabled:opacity-40 ${voice.isListening && !voice.isLiveMode ? 'text-red-400 animate-pulse' : ''}`}
+            >
+              <AudioLines size={17} aria-hidden="true" />
+            </button>
           </div>
           <div className="assistant-composer-submit-actions">
           {loading ? (
