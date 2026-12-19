@@ -44,6 +44,7 @@ import { AssistantTranscriptReview } from './AssistantTranscriptReview';
 import type { AssistantDocumentRef } from '../../services/assistantDocuments';
 import { useAssistantDocuments } from '../../hooks/useAssistantDocuments';
 import { AssistantRealtimeVoiceControl, AssistantVoiceMessageComposer, AssistantVoiceMessagePlayer } from './AssistantVoiceMessage';
+import { AssistantHomepageBackdrop } from './AssistantHomepageBackdrop';
 
 type Message = AssistantMessageRecord;
 
@@ -403,9 +404,10 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
           role="dialog"
           aria-label="UpToSkills AI Assistant"
           aria-modal={isExpanded}
-          className={`assistant-panel ${isExpanded ? 'assistant-panel-expanded rounded-none' : 'w-[calc(100vw-3rem)] sm:w-[430px] max-w-[min(430px,calc(100vw-3rem))] h-[min(560px,calc(100dvh-5rem))]'} rounded-2xl border border-gray-700 shadow-2xl flex flex-col overflow-hidden`}
+          className={`assistant-panel ${isExpanded ? 'assistant-panel-expanded assistant-panel-with-homepage-bg rounded-none' : 'w-[calc(100vw-3rem)] sm:w-[430px] max-w-[min(430px,calc(100vw-3rem))] h-[min(560px,calc(100dvh-5rem))]'} rounded-2xl border border-gray-700 shadow-2xl flex flex-col overflow-hidden`}
           style={isExpanded ? undefined : { transform: `translate(${panelOffsetX}px, ${panelOffsetY}px)` }}
         >
+          {isExpanded && <AssistantHomepageBackdrop />}
           {isExpanded && <AssistantWorkspaceSidebar
             scope="public"
             activeId={history.activeId}
@@ -436,7 +438,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
                   <GripVertical className="w-4 h-4" aria-hidden="true" />
                 </button>
               )}
-              <BrandLogo className="assistant-logo assistant-primary-logo w-[96px] sm:w-[120px] shrink-0 rounded" />
+              <BrandLogo className={`assistant-logo ${isExpanded ? 'assistant-expanded-toolbar-logo' : 'assistant-primary-logo w-[96px] sm:w-[120px]'} shrink-0 rounded`} />
               <div className="assistant-header-brand-copy min-w-0">
                 <div className="assistant-brand-wordmark flex items-center gap-1.5">
                   <span>UpToSkills</span>
@@ -527,7 +529,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
             role="log"
             aria-live="polite"
             aria-label="AI conversation messages"
-            className="assistant-brand-canvas flex-1 overflow-y-auto p-4 space-y-3.5 bg-[#111827]/80 overscroll-contain"
+            className={`assistant-brand-canvas flex-1 overflow-y-auto p-4 space-y-3.5 overscroll-contain ${isExpanded ? 'bg-transparent' : 'bg-[#111827]/80'}`}
           >
             {messages.map(msg => (
               <div
@@ -673,7 +675,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
             <div ref={messagesEndRef} />
           </div>
 
-          <div className={`assistant-workspace-prompts px-3 py-2 bg-gray-900/90 border-t border-gray-800 flex flex-wrap items-center gap-1.5 text-[11px] ${isExpanded ? 'hidden sm:flex' : ''}`}>
+          <div className={`assistant-workspace-prompts px-3 py-2 border-t border-gray-800 flex flex-wrap items-center gap-1.5 text-[11px] ${isExpanded ? 'assistant-workspace-prompts-glass hidden sm:flex' : 'bg-gray-900/90'}`}>
             <button
               type="button"
               onClick={() => { setInput('What is UpToSkills?'); inputRef.current?.focus(); }}
@@ -704,7 +706,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
             </button>
           </div>
 
-          <form onSubmit={handleSend} className="assistant-workspace-composer p-3 bg-[#1f2937] border-t border-gray-700 flex flex-col items-stretch gap-2">
+          <form onSubmit={handleSend} className={`assistant-workspace-composer p-3 border-t border-gray-700 flex flex-col items-stretch gap-2 ${isExpanded ? 'assistant-workspace-composer-glass' : 'bg-[#1f2937]'}`}>
             {attachment && <div className="assistant-attachment-chip"><FileText size={15} /><span>{attachment.name} · processed on server ({attachment.extractedCharacters.toLocaleString()} characters)</span><button type="button" onClick={() => void removeAttachment()} aria-label="Remove attachment"><X size={14} /></button></div>}
             {attachmentError && <p className="assistant-attachment-error" role="status">{attachmentError}</p>}
             {voice.voiceError && <p className="assistant-attachment-error" role="status">{voice.voiceError}</p>}

@@ -199,6 +199,8 @@ html.light .workspace-rail {
   font-weight: 800;
   letter-spacing: -0.035em;
   line-height: 1.2;
+  white-space: nowrap;
+  overflow: visible;
   text-shadow: 0 0 16px rgba(77, 144, 255, 0.46);
 }
 
@@ -213,8 +215,9 @@ html.light .workspace-rail {
 .assistant-header-brand-copy .brand-logo-frame,
 .assistant-workspace-brand .brand-logo-frame,
 .assistant-route-brand-lockup .brand-logo-frame {
-  padding: 3px 6px;
-  border-radius: 9px;
+  max-width: 100%;
+  padding: 4px 8px;
+  border-radius: 10px;
   box-shadow: 0 0 0 1px rgba(96, 165, 250, 0.38), 0 0 22px rgba(59, 130, 246, 0.25);
 }
 
@@ -233,12 +236,22 @@ html.light .workspace-rail {
 .assistant-workspace-brand {
   position: relative;
   display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 88px;
+  padding: 2px 6px 16px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.assistant-workspace-brand-lockup {
+  display: flex;
   flex-direction: column;
   align-items: flex-start;
-  justify-content: center;
-  gap: 7px;
-  min-height: 78px;
-  padding: 0 6px 18px;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .assistant-workspace-wordmark {
@@ -246,8 +259,21 @@ html.light .workspace-rail {
 }
 
 .assistant-workspace-logo {
-  width: 152px;
+  width: min(172px, 100%);
   height: auto;
+  aspect-ratio: 230 / 58;
+  object-fit: contain;
+}
+
+.assistant-panel-expanded .assistant-expanded-toolbar-logo {
+  width: clamp(104px, 11vw, 136px);
+  height: auto;
+  aspect-ratio: 230 / 58;
+  object-fit: contain;
+}
+
+html.light .assistant-workspace-brand {
+  border-bottom-color: #d6e1f0;
 }
 
 html.light .assistant-brand-wordmark {
@@ -435,6 +461,210 @@ html.light .assistant-source-title { color: #0f172a; }
 .assistant-panel-expanded .assistant-workspace-composer { padding: 16px 18px max(16px, env(safe-area-inset-bottom)); }
 .assistant-panel-expanded [role="log"] { padding: clamp(16px, 4vw, 42px); }
 
+/* Fullscreen Public Assistant with live UpToSkills homepage background */
+.assistant-panel-with-homepage-bg {
+  isolation: isolate;
+  background: #070b16 !important;
+}
+
+.assistant-panel-with-homepage-bg > .assistant-workspace-sidebar,
+.assistant-panel-with-homepage-bg > .assistant-workspace-toolbar,
+.assistant-panel-with-homepage-bg > [role="log"],
+.assistant-panel-with-homepage-bg > .assistant-workspace-prompts,
+.assistant-panel-with-homepage-bg > .assistant-workspace-composer {
+  position: relative;
+  z-index: 2;
+}
+
+.assistant-homepage-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  background-color: #070b16;
+}
+
+.assistant-homepage-glow {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+}
+
+.assistant-homepage-glow-blue {
+  top: -12%;
+  right: 6%;
+  width: min(56vw, 680px);
+  height: min(46vh, 400px);
+  background: radial-gradient(circle, rgba(51, 115, 255, 0.24), transparent 70%);
+  filter: blur(70px);
+}
+
+.assistant-homepage-glow-orange {
+  top: 28%;
+  left: 26%;
+  width: min(42vw, 480px);
+  height: min(36vh, 320px);
+  background: radial-gradient(circle, rgba(249, 115, 22, 0.15), transparent 72%);
+  filter: blur(80px);
+}
+
+.assistant-homepage-glow-cyan {
+  bottom: 8%;
+  right: 12%;
+  width: min(44vw, 520px);
+  height: min(36vh, 320px);
+  background: radial-gradient(circle, rgba(34, 211, 238, 0.15), transparent 72%);
+  filter: blur(80px);
+}
+
+.assistant-homepage-stage {
+  position: absolute;
+  inset: 64px 0 148px 276px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.assistant-homepage-header {
+  height: 54px;
+  flex: none;
+}
+
+.assistant-homepage-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.assistant-homepage-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.assistant-homepage-hero {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+}
+
+.assistant-homepage-pro {
+  flex: none;
+}
+
+.assistant-homepage-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    radial-gradient(ellipse at 64% 44%, rgba(7, 11, 22, 0.2), rgba(6, 10, 22, 0.52) 80%),
+    linear-gradient(180deg, rgba(6, 10, 22, 0.34) 0%, rgba(6, 10, 22, 0.38) 55%, rgba(6, 10, 22, 0.56) 100%);
+}
+
+.assistant-panel-with-homepage-bg .assistant-brand-canvas {
+  background-image: none;
+  background-color: transparent !important;
+}
+
+.assistant-panel-with-homepage-bg .assistant-brand-canvas::before {
+  content: none;
+  display: none;
+  opacity: 0;
+}
+
+.assistant-panel-with-homepage-bg > .assistant-workspace-sidebar {
+  background: linear-gradient(180deg, rgba(7, 12, 26, 0.86), rgba(6, 10, 22, 0.9));
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(140%);
+  border-right: 1px solid rgba(114, 157, 236, 0.22);
+}
+
+.assistant-panel-with-homepage-bg > .assistant-workspace-toolbar {
+  background: linear-gradient(110deg, rgba(8, 13, 27, 0.74), rgba(15, 24, 46, 0.72));
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  border-bottom: 1px solid rgba(114, 157, 236, 0.22);
+}
+
+.assistant-panel-with-homepage-bg > [role="log"] .bg-\[\#1e293b\] {
+  background-color: rgba(13, 21, 39, 0.88) !important;
+  border-color: rgba(132, 165, 224, 0.3) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(135%);
+  backdrop-filter: blur(20px) saturate(135%);
+  box-shadow: 0 18px 42px rgba(2, 6, 18, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.assistant-panel-with-homepage-bg > [role="log"] .bg-blue-600 {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.9), rgba(29, 78, 216, 0.92)) !important;
+  border: 1px solid rgba(147, 197, 253, 0.3);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 14px 32px rgba(29, 78, 216, 0.32);
+}
+
+.assistant-panel-with-homepage-bg > .assistant-workspace-prompts-glass {
+  background: rgba(8, 13, 27, 0.72);
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
+  backdrop-filter: blur(16px) saturate(135%);
+  border-top-color: rgba(114, 157, 236, 0.18);
+}
+
+.assistant-panel-with-homepage-bg > .assistant-workspace-prompts-glass button {
+  background: rgba(15, 23, 42, 0.82);
+  border-color: rgba(125, 165, 235, 0.24);
+}
+
+.assistant-panel-with-homepage-bg > .assistant-workspace-prompts-glass button:hover {
+  background: rgba(30, 41, 59, 0.92);
+  border-color: rgba(96, 165, 250, 0.45);
+}
+
+.assistant-panel-with-homepage-bg > .assistant-workspace-composer-glass {
+  background: rgba(8, 13, 27, 0.78);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  border-top-color: rgba(114, 157, 236, 0.22);
+}
+
+.assistant-panel-with-homepage-bg > .assistant-workspace-composer-glass .assistant-composer-input {
+  background: rgba(15, 23, 42, 0.82);
+  border-color: rgba(125, 165, 235, 0.26);
+}
+
+.assistant-homepage-sun {
+  display: none;
+}
+
+html.light .assistant-homepage-moon {
+  display: none;
+}
+
+html.light .assistant-homepage-sun {
+  display: block;
+}
+
+@media (max-height: 760px) {
+  .assistant-homepage-stage {
+    inset: 60px 0 142px 276px;
+  }
+  .assistant-homepage-header {
+    height: 44px;
+  }
+  .assistant-homepage-hero {
+    padding-block: 6px;
+  }
+  .assistant-homepage-pro {
+    padding-block: 6px;
+  }
+}
+
 html.light .assistant-workspace-sidebar { color: #1e293b; background: linear-gradient(180deg, #f8fafc, #eef4fc); border-right-color: #d6e1f0; }
 html.light .assistant-workspace-search { color: #475569; background: white; border-color: #cbd5e1; }
 html.light .assistant-workspace-search input { color: #0f172a; }
@@ -459,6 +689,178 @@ html.light .assistant-panel-expanded [role="log"] .text-gray-200 { color: #33415
 html.light .assistant-panel-expanded [role="log"] .text-gray-300 { color: #475569; }
 html.light .assistant-panel-expanded [role="log"] .text-gray-400 { color: #64748b; }
 html.light .assistant-panel-expanded .assistant-workspace-toolbar { border-color: #cbd5e1; }
+html.light .assistant-workspace-menu, html.light .assistant-workspace-mobile-close { color: #334155; }
+html.light .assistant-workspace-menu:hover, html.light .assistant-workspace-mobile-close:hover { color: #0f172a; background: rgba(148, 163, 184, 0.18); }
+
+/* Light Mode overrides for Fullscreen Public Assistant with live UpToSkills homepage background */
+html.light .assistant-panel-with-homepage-bg {
+  background: #f8fafc !important;
+}
+
+html.light .assistant-panel-with-homepage-bg .assistant-homepage-backdrop {
+  background-color: #f8fafc;
+}
+
+html.light .assistant-panel-with-homepage-bg .assistant-homepage-glow-blue {
+  background: radial-gradient(circle, rgba(59, 130, 246, 0.14), transparent 70%);
+}
+
+html.light .assistant-panel-with-homepage-bg .assistant-homepage-glow-orange {
+  background: radial-gradient(circle, rgba(249, 115, 22, 0.08), transparent 72%);
+}
+
+html.light .assistant-panel-with-homepage-bg .assistant-homepage-glow-cyan {
+  background: radial-gradient(circle, rgba(6, 182, 212, 0.1), transparent 72%);
+}
+
+html.light .assistant-panel-with-homepage-bg .assistant-homepage-header {
+  background: rgba(248, 250, 252, 0.92) !important;
+  border-color: #e2e8f0 !important;
+}
+
+html.light .assistant-panel-with-homepage-bg .assistant-homepage-header .text-gray-300 {
+  color: #334155 !important;
+}
+
+html.light .assistant-panel-with-homepage-bg .assistant-homepage-header .text-gray-400 {
+  color: #475569 !important;
+}
+
+html.light .assistant-panel-with-homepage-bg .assistant-homepage-body .workspace-rail .bg-blue-600\/20 {
+  background-color: rgba(37, 99, 235, 0.12) !important;
+  color: #1d4ed8 !important;
+  border-color: rgba(59, 130, 246, 0.3) !important;
+}
+
+html.light .assistant-panel-with-homepage-bg .assistant-hero-cta-outline {
+  border-color: rgba(15, 118, 110, 0.45) !important;
+  color: #0f766e !important;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+html.light .assistant-panel-with-homepage-bg .assistant-hero-card-codefest {
+  background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%) !important;
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 14px 30px rgba(15, 23, 42, 0.08) !important;
+}
+
+html.light .assistant-panel-with-homepage-bg .assistant-hero-card-codefest-inner {
+  background: #f8fafc !important;
+}
+
+html.light .assistant-panel-with-homepage-bg .assistant-hero-card-hacks {
+  background: linear-gradient(135deg, #eef2ff 0%, #f8fafc 55%, #ffffff 100%) !important;
+  border-color: #c4b5fd !important;
+  box-shadow: 0 10px 26px rgba(99, 102, 241, 0.09) !important;
+}
+
+html.light .assistant-panel-with-homepage-bg .assistant-hero-card-hacks .bg-amber-500 {
+  background-color: #f59e0b !important;
+  color: #0f172a !important;
+}
+
+html.light .assistant-panel-with-homepage-bg .assistant-hero-card-jobs,
+html.light .assistant-panel-with-homepage-bg .assistant-hero-card-interview {
+  background: rgba(255, 255, 255, 0.96) !important;
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.07) !important;
+}
+
+html.light .assistant-panel-with-homepage-bg .assistant-hero-pro-strip {
+  background: rgba(241, 245, 249, 0.92) !important;
+  border-color: #e2e8f0 !important;
+}
+
+html.light .assistant-panel-with-homepage-bg .assistant-hero-pro-card {
+  background: linear-gradient(90deg, #eef2ff 0%, #f8fafc 55%, #ffffff 100%) !important;
+  border-color: #ddd6fe !important;
+  box-shadow: 0 12px 28px rgba(79, 70, 229, 0.08) !important;
+}
+
+html.light .assistant-panel-with-homepage-bg .assistant-hero-pro-icon {
+  background: #ede9fe !important;
+  border-color: #c4b5fd !important;
+}
+
+html.light .assistant-panel-with-homepage-bg .assistant-homepage-scrim {
+  background:
+    radial-gradient(ellipse at 64% 44%, rgba(248, 250, 252, 0.14), rgba(241, 245, 249, 0.34) 80%),
+    linear-gradient(180deg, rgba(248, 250, 252, 0.22) 0%, rgba(241, 245, 249, 0.28) 55%, rgba(241, 245, 249, 0.42) 100%);
+}
+
+html.light .assistant-panel-with-homepage-bg > .assistant-workspace-sidebar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.84), rgba(241, 245, 249, 0.88));
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(140%);
+  border-right-color: rgba(148, 163, 184, 0.4);
+  box-shadow: 10px 0 30px rgba(15, 23, 42, 0.06);
+}
+
+html.light .assistant-panel-with-homepage-bg > .assistant-workspace-toolbar {
+  background: linear-gradient(110deg, rgba(255, 255, 255, 0.78), rgba(239, 246, 255, 0.82));
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  border-bottom-color: rgba(148, 163, 184, 0.36);
+}
+
+html.light .assistant-panel-with-homepage-bg > [role="log"] {
+  background: transparent !important;
+}
+
+html.light .assistant-panel-with-homepage-bg > [role="log"] .bg-\[\#1e293b\] {
+  background-color: rgba(255, 255, 255, 0.86) !important;
+  border-color: rgba(148, 163, 184, 0.45) !important;
+  color: #0f172a !important;
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(140%);
+  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+html.light .assistant-panel-with-homepage-bg > [role="log"] .bg-gray-800\/80 {
+  background-color: rgba(255, 255, 255, 0.88) !important;
+  border-color: rgba(148, 163, 184, 0.45) !important;
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+html.light .assistant-panel-with-homepage-bg > [role="log"] .bg-blue-600 {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.94), rgba(29, 78, 216, 0.96)) !important;
+  border: 1px solid rgba(59, 130, 246, 0.4);
+  box-shadow: 0 12px 28px rgba(37, 99, 235, 0.24);
+}
+
+html.light .assistant-panel-with-homepage-bg > .assistant-workspace-prompts-glass {
+  background: rgba(255, 255, 255, 0.74) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+  border-top-color: rgba(148, 163, 184, 0.36) !important;
+}
+
+html.light .assistant-panel-with-homepage-bg > .assistant-workspace-prompts-glass button {
+  background: rgba(255, 255, 255, 0.88);
+  border-color: rgba(148, 163, 184, 0.48);
+  color: #1e293b;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+html.light .assistant-panel-with-homepage-bg > .assistant-workspace-prompts-glass button:hover {
+  background: #ffffff;
+  border-color: #3b82f6;
+  color: #1d4ed8 !important;
+}
+
+html.light .assistant-panel-with-homepage-bg > .assistant-workspace-composer-glass {
+  background: rgba(255, 255, 255, 0.8) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  border-top-color: rgba(148, 163, 184, 0.4) !important;
+}
+
+html.light .assistant-panel-with-homepage-bg > .assistant-workspace-composer-glass .assistant-composer-input {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(148, 163, 184, 0.55);
+  color: #0f172a;
+}
 
 .assistant-route-workspace-expanded {
   position: fixed;
@@ -585,10 +987,20 @@ html.light .assistant-position-choice:hover {
   }
 
   .assistant-panel-expanded .assistant-primary-logo { width: 100px; }
-  .assistant-panel-expanded .assistant-workspace-brand { padding-right: 42px; }
-  .assistant-workspace-mobile-close { position: absolute; top: 0; right: 0; }
+  .assistant-panel-expanded .assistant-expanded-toolbar-logo { width: 92px; }
+  .assistant-panel-expanded .assistant-workspace-brand { padding-right: 4px; }
+  .assistant-workspace-logo { width: min(156px, 100%); }
+  .assistant-workspace-mobile-close { position: static; flex: none; }
+  .assistant-homepage-stage { inset: 58px 0 174px 0; }
   .assistant-route-brand-lockup { gap: 9px; }
   .assistant-route-brand-logo { width: 126px; }
+}
+
+@media (max-width: 420px) {
+  .assistant-panel-expanded .assistant-expanded-toolbar-logo { width: 78px; }
+  .assistant-panel-expanded .assistant-brand-wordmark { font-size: 13px; }
+  .assistant-panel-expanded .assistant-toolbar-controls { gap: 2px; }
+  .assistant-panel-expanded .assistant-toolbar-controls > button { padding: 6px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
