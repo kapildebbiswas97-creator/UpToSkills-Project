@@ -18,6 +18,7 @@ import { PublicAIAssistant } from '../../components/ai/PublicAIAssistant';
 import { Button } from '../../components/common/Button';
 import { Card } from '../../components/common/Card';
 import { apiClient } from '../../services/apiClient';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 const SAMPLE_ARTICLES = [
   {
@@ -235,8 +236,9 @@ export const BlogShortsPage: React.FC = () => {
               </button>
               <button
                 onClick={() => {
-                  navigator.clipboard.writeText(window.location.href);
-                  alert('Short link copied to clipboard!');
+                  void copyTextToClipboard(window.location.href).then(copied => {
+                    alert(copied ? 'Short link copied to clipboard!' : 'Could not copy the link. Copy it from the address bar instead.');
+                  });
                 }}
                 className="flex flex-col items-center text-xs text-gray-300 hover:text-white"
               >

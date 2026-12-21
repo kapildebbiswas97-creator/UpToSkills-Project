@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { sanitizeHttpUrl } from '../../services/runtimeConfig';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 interface SafeMarkdownRendererProps {
   content: string;
@@ -10,9 +11,11 @@ const CodeBlock: React.FC<{ language?: string; code: string }> = ({ language, co
   const [copied, setCopied] = useState(false);
 
   const handleCopyCode = () => {
-    navigator.clipboard?.writeText(code);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    void copyTextToClipboard(code).then(copied => {
+      if (!copied) return;
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    });
   };
 
   return (

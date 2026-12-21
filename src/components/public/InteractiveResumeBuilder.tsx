@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Download, Sparkles, Check } from 'lucide-react';
 import { Button } from '../common/Button';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 export const InteractiveResumeBuilder: React.FC = () => {
   const [name, setName] = useState('Alex Mercer');
@@ -15,9 +16,11 @@ export const InteractiveResumeBuilder: React.FC = () => {
 
   const handleCopy = () => {
     const text = `${name}\n${role}\n${email}\n\nSUMMARY\n${summary}\n\nSKILLS\n${skills}`;
-    navigator.clipboard?.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    void copyTextToClipboard(text).then(copied => {
+      if (!copied) return;
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
   };
 
   return (

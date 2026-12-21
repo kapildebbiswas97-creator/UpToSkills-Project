@@ -25,6 +25,7 @@ import { Button, getButtonClasses } from '../../components/common/Button';
 import { Modal } from '../../components/common/Modal';
 import { apiClient } from '../../services/apiClient';
 import { PasswordStrength } from '../../components/common/PasswordStrength';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 // ==========================================
 // 1. IOS-30: Cohort Meetings (/interns-os/meetings)
@@ -476,7 +477,7 @@ export const InternsSocialPage: React.FC = () => {
               </Link>
               <button
                 type="button"
-                onClick={() => navigator.clipboard?.writeText(window.location.href)}
+                onClick={() => { void copyTextToClipboard(window.location.href); }}
                 className="flex items-center gap-1.5 hover:text-teal-400 transition-colors"
               >
                 <Share2 className="w-3.5 h-3.5" />

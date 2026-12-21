@@ -184,7 +184,9 @@ export function useAssistantVoice(
   const speechRecognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
-  const audioChunksRef = useRef<BlobPart[]>([]);
+  const discardRecordersRef = useRef<WeakSet<MediaRecorder>>(new WeakSet());
+  const isSpeakingRef = useRef(false);
+  const isLoadingSpeechRef = useRef(false);
   const recordStartedAtRef = useRef(0);
   const durationTimerRef = useRef<number | null>(null);
   const silenceTimerRef = useRef<number | null>(null);
@@ -197,7 +199,6 @@ export function useAssistantVoice(
   const speechPlaybackResolveRef = useRef<((completed: boolean) => void) | null>(null);
   const liveRef = useRef(false);
   const mutedRef = useRef(false);
-  const discardRecordingRef = useRef(false);
   const inFlightTurnRef = useRef(false);
   const emptyLiveTurnsRef = useRef(0);
   const handlerRef = useRef<TranscriptHandler | null>(null);
@@ -233,6 +234,14 @@ export function useAssistantVoice(
       : !canSpeak
         ? 'Voice input is available, but spoken audio output is unavailable in this browser.'
         : '';
+
+  useEffect(() => {
+    isSpeakingRef.current = isSpeaking;
+  }, [isSpeaking]);
+
+  useEffect(() => {
+    isLoadingSpeechRef.current = isLoadingSpeech;
+  }, [isLoadingSpeech]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -300,8 +309,12 @@ export function useAssistantVoice(
 
   const finishRecorder = useCallback((discard = false) => {
     const recorder = recorderRef.current;
-    if (recorder && recorder.state !== 'inactive') {
-      if (discard) discardRecordingRef.current = true;
+    if (!recorder) return;
+    // Track discards per recorder instance (not via shared mutable flags) so an
+    // asynchronous `stop` event from an old recorder can never corrupt or tear
+    // down a newly started capture.
+    if (discard) discardRecordersRef.current.add(recorder);
+    if (recorder.state !== 'inactive') {
       try { recorder.stop(); } catch { /* Ignore inactive recorder */ }
     }
   }, []);
@@ -415,7 +428,10 @@ export function useAssistantVoice(
 
         return await new Promise<boolean>(resolve => {
           speechPlaybackResolveRef.current = resolve;
+          let settled = false;
           const finish = (completed: boolean) => {
+            if (settled) return;
+            settled = true;
             if (speechPlaybackResolveRef.current === resolve) {
               speechPlaybackResolveRef.current = null;
             }
@@ -431,6 +447,17 @@ export function useAssistantVoice(
               setIsLoadingSpeech(false);
               setIsPaused(false);
               setSpeakingMessageId(null);
+              if (completed) {
+                if (voiceStateRef.current === 'speaking' || voiceStateRef.current === 'paused') {
+                  setSafeVoiceState(
+                    liveRef.current
+                      ? (typeof expectedEpoch === 'number' ? 'idle' : 'paused')
+                      : 'idle'
+                  );
+                }
+              } else if (voiceStateRef.current === 'speaking' || voiceStateRef.current === 'paused') {
+                setSafeVoiceState(liveRef.current ? 'paused' : 'idle');
+              }
             }
             resolve(completed);
           };
@@ -476,8 +503,13 @@ export function useAssistantVoice(
         }
         return false;
       } finally {
-        if (synthesisAbortRef.current === controller) synthesisAbortRef.current = null;
-        if (mountedRef.current) setIsLoadingSpeech(false);
+        // Only the still-active synthesis request may clear loading state. A
+        // superseded request resolving after a newer `speak()` call must not
+        // hide the new request's loading indicator.
+        if (synthesisAbortRef.current === controller) {
+          synthesisAbortRef.current = null;
+          if (mountedRef.current) setIsLoadingSpeech(false);
+        }
       }
     }
 
@@ -502,12 +534,20 @@ export function useAssistantVoice(
           if (speechPlaybackResolveRef.current === resolve) {
             speechPlaybackResolveRef.current = null;
           }
-          if (mountedRef.current && playbackToken === speechPlaybackTokenRef.current) {
+          if (playbackToken === speechPlaybackTokenRef.current && mountedRef.current) {
             setIsSpeaking(false);
             setIsLoadingSpeech(false);
             setIsPaused(false);
             setSpeakingMessageId(null);
-            if (!completed && voiceStateRef.current === 'speaking') {
+            if (completed) {
+              if (voiceStateRef.current === 'speaking' || voiceStateRef.current === 'paused') {
+                setSafeVoiceState(
+                  liveRef.current
+                    ? (typeof expectedEpoch === 'number' ? 'idle' : 'paused')
+                    : 'idle'
+                );
+              }
+            } else if (voiceStateRef.current === 'speaking' || voiceStateRef.current === 'paused') {
               setSafeVoiceState(liveRef.current ? 'paused' : 'idle');
             }
           }
@@ -745,7 +785,11 @@ export function useAssistantVoice(
         setSafeVoiceState('error');
       }
     } finally {
-      inFlightTurnRef.current = false;
+      // Only the turn that still owns the current session epoch may release the
+      // in-flight guard; a superseded turn must not allow a duplicate submission.
+      if (epoch === sessionEpochRef.current) {
+        inFlightTurnRef.current = false;
+      }
     }
   }, [canSpeak, setSafeVoiceState, speak]);
 
@@ -810,21 +854,23 @@ export function useAssistantVoice(
 
       mediaStreamRef.current = media;
       recorderRef.current = recorder;
-      audioChunksRef.current = [];
-      discardRecordingRef.current = false;
+      // Each recorder owns its audio chunks so a late event from a stopped
+      // recorder can never mix into or flush the next recording.
+      let chunks: BlobPart[] = [];
       recordStartedAtRef.current = Date.now();
 
       recorder.ondataavailable = event => {
-        if (!event.data.size) return;
-        audioChunksRef.current.push(event.data);
-        const bytes = audioChunksRef.current.reduce((total, chunk) => total + (chunk instanceof Blob ? chunk.size : 0), 0);
+        if (recorderRef.current !== recorder || !event.data.size) return;
+        chunks.push(event.data);
+        const bytes = chunks.reduce((total, chunk) => total + (chunk instanceof Blob ? chunk.size : 0), 0);
         if (bytes > MAX_RECORDING_BYTES) {
-          setVoiceError('Audio recordings are limited to 25 MB.');
+          if (mountedRef.current) setVoiceError('Audio recordings are limited to 25 MB.');
           finishRecorder(false);
         }
       };
 
       recorder.onerror = () => {
+        if (recorderRef.current !== recorder) return;
         if (epoch === sessionEpochRef.current && mountedRef.current) {
           setVoiceError('Audio recording failed. Try again or use text chat.');
           setSafeVoiceState('error');
@@ -832,16 +878,23 @@ export function useAssistantVoice(
       };
 
       recorder.onstop = () => {
-        const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
-        audioChunksRef.current = [];
-        recorderRef.current = null;
-        stopMediaTracks();
-        clearTimers();
-        if (mountedRef.current) setIsListening(false);
-        if (discardRecordingRef.current || epoch !== sessionEpochRef.current) {
-          discardRecordingRef.current = false;
+        const isCurrent = recorderRef.current === recorder;
+        const wasDiscarded = discardRecordersRef.current.has(recorder);
+        discardRecordersRef.current.delete(recorder);
+        if (isCurrent) {
+          recorderRef.current = null;
+          stopMediaTracks();
+          clearTimers();
+          if (mountedRef.current) setIsListening(false);
+        }
+        // Stale or intentionally discarded recorders must never touch the
+        // active capture's stream, timers, state, or transcription pipeline.
+        if (wasDiscarded || !isCurrent || epoch !== sessionEpochRef.current) {
+          chunks = [];
           return;
         }
+        const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+        chunks = [];
         if (!blob.size) {
           void processRecognizedTurn('', epoch);
           return;
@@ -1162,12 +1215,12 @@ export function useAssistantVoice(
       if (voiceStateRef.current === 'listening' || voiceStateRef.current === 'requesting_permission') {
         setSafeVoiceState('paused');
       }
-    } else if (!inFlightTurnRef.current && !isSpeaking) {
+    } else if (!inFlightTurnRef.current && !isSpeakingRef.current && !isLoadingSpeechRef.current) {
       const epoch = ++sessionEpochRef.current;
       setVoiceError('');
       void startTurnCapture(epoch);
     }
-  }, [abortBrowserRecognition, clearTimers, finishRecorder, isSpeaking, setSafeVoiceState, startTurnCapture, stopMediaTracks]);
+  }, [abortBrowserRecognition, clearTimers, finishRecorder, setSafeVoiceState, startTurnCapture, stopMediaTracks]);
 
   const interrupt = useCallback(() => {
     const epoch = ++sessionEpochRef.current;
@@ -1212,8 +1265,9 @@ export function useAssistantVoice(
 
   const confirmTranscript = useCallback(async () => {
     const transcript = transcriptDraft.trim();
-    if (!transcript || !handlerRef.current) return;
+    if (!transcript || !handlerRef.current || inFlightTurnRef.current) return;
     const epoch = sessionEpochRef.current;
+    inFlightTurnRef.current = true;
     setIsProcessingAudio(true);
     setVoiceError('');
     setSafeVoiceState('ai_responding');
@@ -1233,6 +1287,10 @@ export function useAssistantVoice(
         setIsProcessingAudio(false);
         setVoiceError(error instanceof Error ? error.message : 'The transcript could not be sent. You can edit it and retry.');
         setSafeVoiceState('error');
+      }
+    } finally {
+      if (epoch === sessionEpochRef.current) {
+        inFlightTurnRef.current = false;
       }
     }
   }, [canSpeak, setSafeVoiceState, speak, transcriptDraft]);

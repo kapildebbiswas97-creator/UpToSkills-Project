@@ -4,7 +4,16 @@ import { getSpeechRecognitionConstructor } from './useAssistantVoice';
 const MAX_RECORDING_MS = 180_000;
 const MAX_RECORDING_BYTES = 25 * 1024 * 1024;
 
-export function useAssistantVoiceMessageRecorder() {
+export interface AssistantVoiceMessageRecorderOptions {
+  /**
+   * When false (for example when server-side speech-to-text is configured),
+   * the browser SpeechRecognition listener is not started in parallel with the
+   * MediaRecorder, avoiding a second microphone consumer.
+   */
+  captureBrowserTranscript?: boolean;
+}
+
+export function useAssistantVoiceMessageRecorder(options: AssistantVoiceMessageRecorderOptions = {}) {
   const [isRecording, setIsRecording] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [durationMs, setDurationMs] = useState(0);
@@ -15,13 +24,20 @@ export function useAssistantVoiceMessageRecorder() {
   const streamRef = useRef<MediaStream | null>(null);
   const recognitionRef = useRef<ReturnType<NonNullable<ReturnType<typeof getSpeechRecognitionConstructor>>['prototype']['constructor']> | null>(null);
   const transcriptRef = useRef('');
-  const chunksRef = useRef<BlobPart[]>([]);
   const startedAtRef = useRef(0);
   const pausedMsRef = useRef(0);
   const pauseStartedAtRef = useRef(0);
   const timerRef = useRef<number | null>(null);
-  const discardRef = useRef(false);
-  const supported = typeof window !== 'undefined' && 'mediaDevices' in navigator && 'MediaRecorder' in window;
+  const mountedRef = useRef(true);
+  const startingRef = useRef(false);
+  const startTokenRef = useRef(0);
+  const discardRecordersRef = useRef<WeakSet<MediaRecorder>>(new WeakSet());
+  const captureBrowserTranscriptRef = useRef(options.captureBrowserTranscript !== false);
+  captureBrowserTranscriptRef.current = options.captureBrowserTranscript !== false;
+  const supported = typeof window !== 'undefined'
+    && typeof navigator !== 'undefined'
+    && typeof navigator.mediaDevices?.getUserMedia === 'function'
+    && typeof window.MediaRecorder !== 'undefined';
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== null) window.clearInterval(timerRef.current);
@@ -34,7 +50,7 @@ export function useAssistantVoiceMessageRecorder() {
   }, []);
 
   const stopBrowserRecognition = useCallback(() => {
-    const rec = recognitionRef.current as { stop?: () => void; onresult?: unknown; onerror?: unknown; onend?: unknown } | null;
+    const rec = recognitionRef.current as { stop?: () => void; abort?: () => void; onresult?: unknown; onerror?: unknown; onend?: unknown } | null;
     recognitionRef.current = null;
     if (rec) {
       rec.onresult = null;
@@ -47,18 +63,22 @@ export function useAssistantVoiceMessageRecorder() {
   const stopRecording = useCallback(() => {
     stopBrowserRecognition();
     const recorder = recorderRef.current;
-    if (recorder && recorder.state !== 'inactive') recorder.stop();
+    if (recorder && recorder.state !== 'inactive') {
+      try { recorder.stop(); } catch { /* Ignore inactive recorder */ }
+    }
   }, [stopBrowserRecognition]);
 
   const startParallelRecognition = useCallback(() => {
     const Ctor = getSpeechRecognitionConstructor();
     if (!Ctor) return;
     try {
+      stopBrowserRecognition();
       const rec = new Ctor();
       rec.continuous = true;
       rec.interimResults = true;
       rec.lang = typeof navigator !== 'undefined' && navigator.language ? navigator.language : 'en-US';
       rec.onresult = event => {
+        if (!mountedRef.current) return;
         let finalStr = '';
         let interimStr = '';
         for (let i = 0; i < event.results.length; i += 1) {
@@ -76,16 +96,22 @@ export function useAssistantVoiceMessageRecorder() {
       rec.onerror = () => {
         // Non-fatal: server STT or manual note fallback handles empty browser capture.
       };
+      rec.onend = () => {
+        if (recognitionRef.current === rec) recognitionRef.current = null;
+      };
       recognitionRef.current = rec;
       rec.start();
     } catch {
       recognitionRef.current = null;
     }
-  }, []);
+  }, [stopBrowserRecognition]);
 
   const startRecording = useCallback(async () => {
     if (!supported) { setError('Audio recording is unavailable in this browser. Use text chat instead.'); return; }
+    if (startingRef.current) return;
     if (recorderRef.current && recorderRef.current.state !== 'inactive') return;
+    const token = ++startTokenRef.current;
+    startingRef.current = true;
     setError('');
     setDraft(null);
     setCapturedTranscript('');
@@ -94,17 +120,27 @@ export function useAssistantVoiceMessageRecorder() {
     setIsPaused(false);
     pausedMsRef.current = 0;
     pauseStartedAtRef.current = 0;
-    discardRef.current = false;
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     } catch (cause) {
+      if (token === startTokenRef.current) startingRef.current = false;
+      if (token !== startTokenRef.current || !mountedRef.current) return;
       const errorName = cause instanceof Error ? cause.name : '';
       setError(errorName === 'NotAllowedError' || errorName === 'SecurityError'
         ? 'Microphone permission was denied. Allow microphone access in browser settings.'
         : errorName === 'NotFoundError' || errorName === 'DevicesNotFoundError'
           ? 'No microphone was found. Connect an audio input and try again.'
-          : 'The microphone could not start. Check the device and browser permissions.');
+          : errorName === 'NotReadableError' || errorName === 'TrackStartError'
+            ? 'The microphone is busy in another application. Close other audio apps and try again.'
+            : 'The microphone could not start. Check the device and browser permissions.');
+      return;
+    }
+    if (token === startTokenRef.current) startingRef.current = false;
+    // Component unmounted, recording was cancelled, or a newer request started
+    // while waiting for permission: release the microphone immediately.
+    if (!mountedRef.current || token !== startTokenRef.current) {
+      stream.getTracks().forEach(track => track.stop());
       return;
     }
 
@@ -120,29 +156,45 @@ export function useAssistantVoiceMessageRecorder() {
 
     streamRef.current = stream;
     recorderRef.current = recorder;
-    chunksRef.current = [];
+    // Per-recorder chunk buffer so late events from an earlier recorder can
+    // never be appended to or flush a newer recording.
+    let chunks: BlobPart[] = [];
     startedAtRef.current = Date.now();
     recorder.ondataavailable = event => {
-      if (!event.data.size) return;
-      chunksRef.current.push(event.data);
-      const bytes = chunksRef.current.reduce((sum, chunk) => sum + (chunk instanceof Blob ? chunk.size : 0), 0);
+      if (recorderRef.current !== recorder || !event.data.size) return;
+      chunks.push(event.data);
+      const bytes = chunks.reduce((sum, chunk) => sum + (chunk instanceof Blob ? chunk.size : 0), 0);
       if (bytes > MAX_RECORDING_BYTES) {
-        discardRef.current = true;
+        discardRecordersRef.current.add(recorder);
         setError('Voice messages are limited to 25 MB. The recording was discarded.');
         stopRecording();
       }
     };
-    recorder.onerror = () => setError('The microphone recording failed. Try again or use text chat.');
+    recorder.onerror = () => {
+      if (recorderRef.current !== recorder) return;
+      if (mountedRef.current) setError('The microphone recording failed. Try again or use text chat.');
+    };
     recorder.onstop = () => {
-      stopBrowserRecognition();
-      const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
-      chunksRef.current = [];
-      recorderRef.current = null;
-      stopTracks();
-      clearTimer();
-      setIsRecording(false);
-      setIsPaused(false);
-      if (discardRef.current) { discardRef.current = false; return; }
+      const isCurrent = recorderRef.current === recorder;
+      const wasDiscarded = discardRecordersRef.current.has(recorder);
+      discardRecordersRef.current.delete(recorder);
+      if (isCurrent) {
+        recorderRef.current = null;
+        stopBrowserRecognition();
+        stopTracks();
+        clearTimer();
+        if (mountedRef.current) {
+          setIsRecording(false);
+          setIsPaused(false);
+        }
+      }
+      if (wasDiscarded || !isCurrent) {
+        chunks = [];
+        return;
+      }
+      const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+      chunks = [];
+      if (!mountedRef.current) return;
       if (!blob.size) { setError('No audio was recorded. Please try again.'); return; }
       const activePause = pauseStartedAtRef.current ? Date.now() - pauseStartedAtRef.current : 0;
       setDurationMs(Math.min(MAX_RECORDING_MS, Math.max(0, Date.now() - startedAtRef.current - pausedMsRef.current - activePause)));
@@ -152,7 +204,7 @@ export function useAssistantVoiceMessageRecorder() {
 
     recorder.start(400);
     setIsRecording(true);
-    startParallelRecognition();
+    if (captureBrowserTranscriptRef.current) startParallelRecognition();
     timerRef.current = window.setInterval(() => {
       const currentPause = pauseStartedAtRef.current ? Date.now() - pauseStartedAtRef.current : 0;
       const elapsed = Date.now() - startedAtRef.current - pausedMsRef.current - currentPause;
@@ -174,15 +226,20 @@ export function useAssistantVoiceMessageRecorder() {
     if (pauseStartedAtRef.current) pausedMsRef.current += Date.now() - pauseStartedAtRef.current;
     pauseStartedAtRef.current = 0;
     recorderRef.current.resume();
-    startParallelRecognition();
+    if (captureBrowserTranscriptRef.current) startParallelRecognition();
     setIsPaused(false);
   }, [startParallelRecognition]);
 
   const cancelRecording = useCallback(() => {
+    startTokenRef.current += 1;
+    startingRef.current = false;
     stopBrowserRecognition();
-    if (recorderRef.current && recorderRef.current.state !== 'inactive') {
-      discardRef.current = true;
-      stopRecording();
+    const recorder = recorderRef.current;
+    if (recorder) {
+      discardRecordersRef.current.add(recorder);
+      if (recorder.state !== 'inactive') {
+        try { recorder.stop(); } catch { /* Ignore inactive recorder */ }
+      }
     }
     clearTimer();
     stopTracks();
@@ -193,7 +250,7 @@ export function useAssistantVoiceMessageRecorder() {
     transcriptRef.current = '';
     setDurationMs(0);
     setError('');
-  }, [clearTimer, stopBrowserRecognition, stopRecording, stopTracks]);
+  }, [clearTimer, stopBrowserRecognition, stopTracks]);
 
   const discardDraft = useCallback(() => {
     setDraft(null);
@@ -204,11 +261,23 @@ export function useAssistantVoiceMessageRecorder() {
   }, []);
   const clearError = useCallback(() => setError(''), []);
 
-  useEffect(() => () => {
-    clearTimer();
-    stopBrowserRecognition();
-    if (recorderRef.current && recorderRef.current.state !== 'inactive') recorderRef.current.stop();
-    stopTracks();
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      startTokenRef.current += 1;
+      startingRef.current = false;
+      clearTimer();
+      stopBrowserRecognition();
+      const recorder = recorderRef.current;
+      if (recorder) {
+        discardRecordersRef.current.add(recorder);
+        if (recorder.state !== 'inactive') {
+          try { recorder.stop(); } catch { /* Ignore inactive recorder */ }
+        }
+      }
+      stopTracks();
+    };
   }, [clearTimer, stopBrowserRecognition, stopTracks]);
 
   return {

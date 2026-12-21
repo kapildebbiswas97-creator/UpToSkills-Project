@@ -442,7 +442,7 @@ class ApiClient {
 
   public async resendVerification(email?: string): Promise<ApiResult> {
     const cleanEmail = email?.trim().toLowerCase();
-    if (cleanEmail && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(cleanEmail)) {
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return { success: false, code: 'validation_error', error: 'Please enter a valid email address.' };
     }
 

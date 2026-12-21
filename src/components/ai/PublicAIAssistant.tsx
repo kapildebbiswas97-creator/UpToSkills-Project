@@ -45,6 +45,7 @@ import type { AssistantDocumentRef } from '../../services/assistantDocuments';
 import { useAssistantDocuments } from '../../hooks/useAssistantDocuments';
 import { AssistantRealtimeVoiceControl, AssistantVoiceMessageComposer, AssistantVoiceMessagePlayer } from './AssistantVoiceMessage';
 import { AssistantHomepageBackdrop } from './AssistantHomepageBackdrop';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 type Message = AssistantMessageRecord;
 
@@ -193,9 +194,11 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
   };
 
   const handleCopyMessage = (id: string, text: string) => {
-    navigator.clipboard?.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 1800);
+    void copyTextToClipboard(text).then(copied => {
+      if (!copied) return;
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 1800);
+    });
   };
 
   const cancelReveal = useCallback((messageId?: string) => {
@@ -583,7 +586,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
                           return (
                             <button
                               type="button"
-                              onClick={() => (isThisSpeaking || isThisLoading) ? voice.stop() : void voice.speak(msg.text, msg.id)}
+                              onClick={() => (isThisSpeaking || isThisLoading) ? voice.stopSpeaking() : void voice.speak(msg.text, msg.id)}
                               aria-label={isThisLoading ? 'Cancel speech generation' : isThisSpeaking ? 'Stop speaking' : 'Play assistant response audio'}
                               title={isThisLoading ? 'Cancel speech generation' : isThisSpeaking ? 'Stop speaking' : 'Play response aloud'}
                               className="inline-flex items-center justify-center rounded p-1 text-gray-300 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400"

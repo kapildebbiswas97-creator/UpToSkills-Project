@@ -40,7 +40,7 @@ export const AssistantVoiceMessageComposer: React.FC<{
   onRecordingChange?: (recording: boolean) => void;
   onSend: (transcript: string, metadata: VoiceMessageMetadata) => Promise<unknown> | unknown;
 }> = ({ scope, disabled = false, canSend, serverSttAvailable = false, unavailableMessage, onRecordingChange, onSend }) => {
-  const recorder = useAssistantVoiceMessageRecorder();
+  const recorder = useAssistantVoiceMessageRecorder({ captureBrowserTranscript: !serverSttAvailable });
   const [previewUrl, setPreviewUrl] = useState('');
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');

@@ -41,6 +41,7 @@ import type { AssistantDocumentRef } from '../../services/assistantDocuments';
 import { useAssistantDocuments } from '../../hooks/useAssistantDocuments';
 import { decideAgentApproval, listAgentApprovals, runAssistantAgent, type AssistantAgentApproval, type AssistantAgentRun } from '../../services/assistantAgent';
 import { db } from '../../services/databaseService';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 type ChatMessage = AssistantMessageRecord;
 
@@ -138,9 +139,11 @@ export const InternsAssistantPage: React.FC = () => {
   }, [isExpanded]);
 
   const handleCopy = (id: string, text: string) => {
-    navigator.clipboard?.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 1800);
+    void copyTextToClipboard(text).then(copied => {
+      if (!copied) return;
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 1800);
+    });
   };
 
   const handleStop = () => {
@@ -442,7 +445,7 @@ export const InternsAssistantPage: React.FC = () => {
                         return (
                           <button
                             type="button"
-                            onClick={() => (isThisSpeaking || isThisLoading) ? voice.stop() : void voice.speak(msg.text, msg.id)}
+                            onClick={() => (isThisSpeaking || isThisLoading) ? voice.stopSpeaking() : void voice.speak(msg.text, msg.id)}
                             aria-label={isThisLoading ? 'Cancel speech generation' : isThisSpeaking ? 'Stop speaking' : 'Play assistant response audio'}
                             title={isThisLoading ? 'Cancel speech generation' : isThisSpeaking ? 'Stop speaking' : 'Play response aloud'}
                             className="inline-flex items-center justify-center rounded p-1 text-slate-300 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400"
