@@ -14,5 +14,6 @@ assets/
 
 .vercel
 .env*
+!.env.preview.example
 
 dist-server/

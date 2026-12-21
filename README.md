@@ -1,283 +1,188 @@
-# UpToSkills Recreation
+# UpToSkills AI Support Assistant
 
-UpToSkills Recreation is a recreation and improvement project for the UpToSkills
-public platform and the Interns OS portal. It includes the public website,
-authentication and role-aware UI, Interns OS workspace screens, AI assistant
-interfaces, local grounded RAG support, a Node/PostgreSQL backend foundation,
-and frontend/backend tests.
+Frontend completion, UI/UX hardening, and voice-assistant repair for the
+UpToSkills public platform and the Interns OS portal. The repository contains
+the React/Vite frontend, the optional Node HTTP API (a native Node `http` server
+with manual routing in `server/index.ts` plus a Vercel serverless entry
+`api/[...path].ts`), the local grounded RAG engine, and the AI provider gateway.
 
-## Live deployment
+- **Repository:** `https://github.com/kapildebbiswas97-creator/UpToSkills-Project.git`
+- **Working branch for this work:** `kapil/uptoskills-frontend-completion`
+  (based on `kapil/complete-frontend-redesign` at `b5584d1`)
+- **Production deployment (Vercel):** `https://uptoskills-ai-support-assistant.vercel.app/`
+  — **not modified by this work**; see [DEPLOYMENT.md](DEPLOYMENT.md) for its
+  current, verified status.
+- **Frontend preview:** Cloudflare Pages configuration is included
+  (`wrangler.toml`, `public/_redirects`, `public/_headers`,
+  `.env.preview.example`). No Cloudflare deployment was performed because no
+  Cloudflare credentials are available in this environment.
 
-| Item | Value |
-|---|---|
-| Production URL | https://uptoskills-recreation.vercel.app |
-| Vercel project | `uptoskills-recreation` |
-| Production branch | `master` |
-| Default branch | `master` |
-| Latest implementation merge | `508a7ff9ba4b1c17f25030c40e22293adc9b1ab7` |
-| Documentation-only merges | May follow the implementation merge; check `master` HEAD |
+## What is in this repository
 
-The production site serves the latest integrated frontend. It is a **static
-frontend deployment**: the Node API, PostgreSQL database, and AI provider
-gateway are not hosted on Vercel. Authentication and API-backed features
-therefore do not work on the live URL until the backend is deployed and
-`VITE_API_BASE_URL` is configured. See `docs/DEPLOYMENT.md` for the exact
-blocker and required steps.
-
-This repository has not completed final QA. Do not treat login, database CRUD,
-AI providers, RAG, cross-user isolation, rate limits, responsive behavior,
-security, or accessibility as fully tested.
-
-## Project objectives
-
-- Recreate and improve the UpToSkills public platform.
-- Maintain the Interns OS portal experience.
-- Provide functional dashboards and user-facing workflows.
-- Integrate AI assistant experiences through server-side provider configuration.
-- Maintain responsive, accessible, and secure frontend behavior.
-
-## Repository contents
-
-- Public website routes for jobs, internships, job fairs, leagues, arena,
-  events, hackathons, Startupthon, AI interview/assessment/resume tools,
-  corporate and college pages, blog, shorts, RSS, help center, legal pages, and
-  certificate verification.
-- Authentication and registration UI with protected-route behavior.
-- Candidate dashboard and Interns OS workspace pages.
-- Two AI assistant interfaces: public and Interns OS.
-- A movable assistant widget with drag, keyboard movement, persistence, and
-  reset.
-- Optional Node HTTP API with authentication, tasks, AI gateway, inquiries,
-  requests, and competition endpoints.
-- PostgreSQL adapter and schema.
-- Local lexical RAG fallback and AI agent orchestration.
-- Frontend and backend tests.
+- Public marketing and product routes (home, jobs, internships, job fairs,
+  leagues, arena, events, hackathons, Startupthon, AI interview / assessment /
+  resume tools, corporate & college pages, blog, shorts, RSS, help center,
+  legal pages, certificate verification).
+- Authentication UI and protected routes for the Interns OS portal.
+- Two AI assistant experiences — **Public AI Assistant**
+  (`src/components/ai/PublicAIAssistant.tsx`) and **Interns OS Assistant**
+  (`src/components/ai/InternsOSAIAssistant.tsx`,
+  `src/pages/interns-os/InternsAssistantPage.tsx`).
+- Floating assistant launcher and full-screen assistant workspace with light
+  and dark themes, responsive layouts, and UpToSkills branding.
+- Voice assistant: live conversation mode (browser Web Speech API or server
+  STT/TTS), push-to-talk transcript review, and a voice-message composer with
+  audio preview and optional transcription.
+- Optional Node API (`server/`, `api/[...path].ts`) with auth, tasks, AI
+  gateway, conversations, document library, agent runs, requests,
+  competitions, certificate verification, job applications, and speech proxy
+  routes.
+- Local lexical RAG fallback and provider gateway (GLM primary; Gemini, Groq,
+  OpenRouter `:free`, and Ollama optional).
+- Vitest suite (frontend + server) and Playwright browser audits in `tools/`.
 
 ## Technology stack
 
-### Frontend
-
-- React 18
-- TypeScript
-- Vite 6
-- Tailwind CSS
-- React Router 7
-
-### Backend
-
-- Node.js
-- TypeScript via tsx
-- Native Node HTTP server
-
-### Database
-
-- PostgreSQL adapter using `pg`
-- SQL schema in `server/db/schema.sql`
-- In-memory fallback when PostgreSQL is unavailable
-
-### AI / LLM
-
-- Server-side provider gateway
-- GLM as the configured primary provider
-- Optional Gemini, Groq, OpenRouter, and Ollama providers
-- Provider keys remain server-side
-- Free-tier policy; OpenRouter is restricted to `:free` models
-
-### RAG
-
-- Local lexical RAG engine
-- Public and Interns OS RAG services
-- Agent orchestration and response quality handling
-- Production ingestion, embeddings, and indexing are not part of the completed
-  scope
-
-### Authentication
-
-- Bearer-token and HttpOnly-cookie session support
-- scrypt password hashing
-- Hashed session tokens
-- Session expiry and logout handling
-
-### Testing and quality
-
-- Vitest
-- Frontend and backend tests
-- TypeScript type checking
-- Dependency audit
-
-### Build and deployment
-
-- Vite production build
-- Vercel static SPA configuration
-- Optional local full-stack mode
-- Separate API hosting required for live backend features
-
-## Project status
-
-### Implemented
-
-- Frontend routes, components, dashboards, and responsive layouts
-- Authentication and registration UI
-- Movable AI assistants
-- Backend application foundation and API endpoints
-- PostgreSQL adapter and schema
-- AI provider gateway and GLM configuration
-- Local RAG fallback
-- Tests, type checking, and production build
-
-### Integrated and deployed
-
-- PR #1 (implementation) merged into `master`
-- PR #2 (collaboration and handover documentation) merged into `master`
-- Vercel production deployment of the integrated frontend
-- Homepage and application entry point verified live
-- Deployment asset hashes matched the local build of the integrated commit
-
-### Implemented but awaiting live integration or verification
-
-- Live GLM/provider smoke testing
-- Live PostgreSQL CRUD verification
-- Production authentication and session verification
-- Production API smoke testing
-- Formal accessibility certification
-- Formal security review
-
-### Pending
-
-- Backend API hosting decision and deployment
-- Production database provisioning
-- Production RAG ingestion and indexing
-- Dataset preparation and model training
-- Production AI/ML infrastructure
-
-### Not verified
-
-- Live database connectivity
-- Live AI provider connectivity
-- Login and registration against the live API
-- Cross-user isolation and rate limits in production
-- Responsive behavior and accessibility on the production URL
-
-## Installation
-
-```powershell
-git clone https://github.com/kapildebbiswas97-creator/uptoskills-recreation.git
-cd uptoskills-recreation
-npm install
-Copy-Item .env.example .env
-```
-
-Never commit `.env`.
-
-## Local development
-
-Frontend only:
-
-```powershell
-npm run dev
-```
-
-Full stack:
-
-```powershell
-npm run server
-npm run dev
-```
-
-Vite proxies `/api` to `http://localhost:5000` in development. Set
-`API_PROXY_TARGET` to change the proxy target.
-
-## Verification
-
-```powershell
-npm run typecheck
-npm run typecheck:server
-npm test
-npm run build
-npm audit
-```
-
-Latest verified results:
-
-| Check | Result |
+| Layer | Stack |
 |---|---|
-| Frontend TypeScript | PASS, 0 errors |
-| Server TypeScript | PASS, 0 errors |
-| Tests | PASS, 25 files, 198/198 tests |
-| Production build | PASS, 0 errors |
-| Dependency audit | PASS, 0 vulnerabilities |
-| Vercel deployment | PASS, `Ready` |
-| Production homepage | PASS, HTTP 200 |
+| Frontend | React 18, TypeScript, Vite 6, Tailwind CSS 3, react-router-dom 7 |
+| Backend | Node.js ≥ 22.13, TypeScript via `tsx`, native Node HTTP server; Vercel serverless entry `api/[...path].ts` |
+| Database (optional) | PostgreSQL via `pg` (`server/db/schema.sql`); in-memory `offline_fallback` when unset/unavailable |
+| AI | Server-side provider gateway: GLM (primary), Gemini, Groq, OpenRouter (`:free` only), Ollama |
+| Speech | Browser Web Speech API (`SpeechRecognition`, `speechSynthesis`) by default; optional server proxy to OpenAI-compatible STT/TTS endpoints |
+| Tests | Vitest (node environment), Playwright (`playwright-core` + local Chrome) |
 
-PostgreSQL, AI provider, and production API integration were not available
-during the latest verification.
+## Quick start
+
+```powershell
+npm install
+Copy-Item .env.example .env   # optional; the app runs with zero configuration
+```
+
+Frontend only (Vite dev server on port 3000, proxies `/api` to `http://localhost:5000`):
+
+```powershell
+npm run dev
+```
+
+Full stack locally:
+
+```powershell
+npm run server   # API on http://localhost:5000 (uses .env if present)
+npm run dev      # frontend on http://localhost:3000
+```
+
+Production build:
+
+```powershell
+npm run build:frontend   # tsc --noEmit && vite build -> dist/
+```
+
+Preview the built frontend locally:
+
+```powershell
+$env:PORT='4173'; node tools/serve-dist.cjs
+```
+
+Never commit `.env` or any real credential. Only `VITE_API_BASE_URL` belongs in
+the browser bundle, and it must never contain a secret.
+
+## Verification snapshot
+
+All results below were produced locally on 2026-12-21 (Node v24.16.0,
+npm 11.13.0, Chrome 159.0.8154.108 on Windows). See
+[TESTING_REPORT.md](TESTING_REPORT.md) for commands, scope, and the distinction
+between real, mocked, and manual verification.
+
+| Check | Result | Type |
+|---|---|---|
+| `npm run typecheck` | PASS, 0 errors | Real |
+| `npm run typecheck:server` | PASS, 0 errors | Real |
+| `npm run test:all` | PASS, 35 files / 247 tests | Real (unit/integration, node env) |
+| `npm run build:frontend` | PASS, `dist/` built incl. `_redirects`/`_headers` | Real |
+| `tools/ui-browser-audit.cjs` | PASS, 105/105 checks | Real Chromium, mocked `/api/**` |
+| `tools/voice-browser-audit.cjs` | PASS, 92/92 checks | **Mocked** speech APIs + mocked `/api/**` in real Chromium |
+| ESLint | Not run | No ESLint config or script exists in `package.json` |
+| Real microphone / speech recognition / TTS | Not performed | Manual checklist in [VOICE_ASSISTANT.md](VOICE_ASSISTANT.md) |
+| Cloudflare Pages deployment | Not performed | No Cloudflare credentials; config + steps in [DEPLOYMENT.md](DEPLOYMENT.md) |
+| Live Vercel production API | Failing (HTTP 500/404) — untouched | Real network probe; see [DEPLOYMENT.md](DEPLOYMENT.md) |
 
 ## Environment configuration
 
-Use `.env.example` as the template. Never commit `.env` or real credentials.
+Start from `.env.example` (server + local tooling) and `.env.preview.example`
+(public build-time URL for the Cloudflare Pages preview).
 
-Important rules:
+Key rules:
 
-- Do not prefix secrets with `VITE_`.
-- Keep provider API keys server-side.
-- Configure PostgreSQL through `DATABASE_URL` or individual `PG*` variables.
-- Configure GLM through `GLM_API_KEY`, `GLM_MODEL`, and `GLM_BASE_URL`.
-- Set `VITE_API_BASE_URL` to the public API origin when the API is hosted
-  separately. It is not a secret.
+- Never prefix a secret with `VITE_`. Only `VITE_API_BASE_URL` is compiled into
+  the frontend.
+- `VITE_API_BASE_URL` sets the API origin (no trailing slash). Empty means
+  same-origin `/api` (Vite proxy in dev, or whichever host serves the frontend).
+- Keep AI provider keys (`GLM_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`,
+  `OPENROUTER_API_KEY`, `OLLAMA_*`) server-side only.
+- The frontend never connects directly to PostgreSQL; all persistence goes
+  through `/api/*`.
+- Speech providers are optional and disabled by default
+  (`SPEECH_STT_BASE_URL`, `SPEECH_TTS_BASE_URL`, `SPEECH_API_KEY`,
+  `SPEECH_ALLOW_REMOTE=false`). When unconfigured, the assistant uses browser
+  Web Speech APIs where available.
+- `CORS_ORIGINS` is a comma-separated allowlist (no wildcard). Local
+  `http://localhost:*` / `http://127.0.0.1:*` origins are allowed only when
+  `NODE_ENV !== 'production'`.
 
-See `ENVIRONMENT_SETUP.md` for the full variable reference.
+## Documentation
 
-## Security
+| Document | Contents |
+|---|---|
+| [AUDIT_REPORT.md](AUDIT_REPORT.md) | Frontend audit findings, fixes applied, before/after evidence |
+| [FRONTEND_ARCHITECTURE.md](FRONTEND_ARCHITECTURE.md) | Frontend structure, routing, assistants, theming, state, build |
+| [API_INTEGRATION.md](API_INTEGRATION.md) | API base URL, CORS/cookies, endpoint reference, streaming, errors |
+| [VOICE_ASSISTANT.md](VOICE_ASSISTANT.md) | Voice states, live loop, browser vs server speech, cleanup, browser support, manual test checklist |
+| [DEPLOYMENT.md](DEPLOYMENT.md) | Vercel production status (untouched), Cloudflare Pages preview setup, backend requirements |
+| [TESTING_REPORT.md](TESTING_REPORT.md) | Exact test commands, results, mocked vs real, gaps |
+| [KNOWN_ISSUES.md](KNOWN_ISSUES.md) | Open issues, external blockers, legacy items |
+| [docs/](docs/) | Historical design/evidence documents and API/DB reference docs (some predate this branch) |
 
-- No provider secrets are stored in browser source.
-- Authentication uses server-side session handling.
-- CORS is allowlist-based.
-- Inputs are validated on the server.
-- The frontend uses a strict Content-Security-Policy.
-- Formal penetration testing and security approval are still pending.
+## Known limitations
 
-## Collaboration and ownership
+- Live Vercel production serves the static frontend (HTTP 200) but its API
+  routes currently fail (`/api/health` → 500, `/api/ai/status`,
+  `/api/ai/audio/status`, `/api/auth/me` → 404, no CORS for the preview origin).
+  This work did not modify Vercel production or `vercel.json`.
+- A Cloudflare Pages preview must point `VITE_API_BASE_URL` at a working API
+  deployment (the existing `server/` process or a fixed serverless API) whose
+  `CORS_ORIGINS` includes the preview origin.
+- Real microphone, speech-recognition, and text-to-speech behavior has not been
+  verified on physical devices; automated voice tests use deterministic browser
+  mocks.
+- Server speech (Whisper-compatible STT / OpenAI-compatible TTS) and realtime
+  voice transport are unconfigured by default.
+- PostgreSQL is optional; the local API reports `offline_fallback` without a
+  database.
+- There is no ESLint configuration or script in `package.json`.
 
-The frontend is owned by the frontend developer. Backend contributors work in
-`server/` and must not redesign, replace, or delete frontend components, routes,
-styling, branding, or client-side auth UX. API changes that require frontend work
-must be documented and coordinated through a separate frontend pull request.
+## Security notes
 
-- `CONTRIBUTING.md` - branch workflow and pull request process.
-- `docs/OWNERSHIP.md` - frontend/backend boundaries and CODEOWNERS guidance.
-- `docs/DEVELOPMENT.md` - local setup and verification.
-- `docs/API_CONTRACT.md` - API request/response contract.
-- `docs/DATABASE.md` - schema and database setup.
-- `docs/AI_INTEGRATION.md` - AI gateway and RAG documentation.
-- `docs/DEPLOYMENT.md` - Vercel configuration and backend blocker.
-- `docs/HANDOVER.md` - current project status and next steps.
+- Provider secrets stay server-side; the bundle only reads `VITE_API_BASE_URL`.
+- Auth uses HttpOnly session cookies (`credentials: 'include'`) with optional
+  bearer tokens for non-cookie sessions; passwords are hashed with scrypt on the
+  server.
+- CORS is allowlist-based (`CORS_ORIGINS`) with no wildcard fallback.
+- The repository's `vercel.json` (not modified) declares production headers —
+  strict CSP (`connect-src 'self' https://api.duckduckgo.com`) and
+  `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(),
+  usb=()` — but the live `GET /` probe on 2026-12-21 did **not** return those
+  headers (only HSTS / Vercel cache headers / `Access-Control-Allow-Origin: *`),
+  and `vercel.json` also contains a duplicate `buildCommand` key. See
+  [DEPLOYMENT.md](DEPLOYMENT.md) section 1 for the verified live state.
+  The Cloudflare preview ships its own `public/_headers` (with
+  `Permissions-Policy: microphone=(self)` so voice works, and no restrictive
+  CSP that would block a cross-origin API).
+- Report security issues privately to the repository owner rather than opening a
+  public issue with exploit details.
 
-Recommended branch prefixes: `feat/*`, `fix/*`, `backend/*`, `ai/*`,
-`database/*`, `frontend/*`, `docs/*`. Open a pull request against `master`; do
-not push unreviewed work directly to `master`.
+## Contributing
 
-## Git state
-
-- Default branch: `master`.
-- PR #1 (implementation): merged, merge commit
-  `5973706ff469180432dc554273fed6e4b8099b98`.
-- PR #2 (collaboration and handover documentation): merged, merge commit
-  `508a7ff9ba4b1c17f25030c40e22293adc9b1ab7`.
-- The integrated implementation is on `master`. Documentation-only merges may
-  follow the implementation merge; check `master` HEAD for the latest commit.
-- `feat/fullstack-foundation-handover` and `feat/frontend-only-release` are
-  retained and were not deleted.
-- The working tree is clean.
-
-The current handover details, including the latest deployment commit, are in
-`docs/HANDOVER.md`.
-
-## Future work
-
-- Host the backend API and provision PostgreSQL.
-- Configure a free-tier AI provider and verify live requests.
-- Run production smoke tests for health, registration, login, and data flows.
-- Run the separate comprehensive QA session.
-- Complete accessibility and security reviews.
-- Add production monitoring, backups, and rate-limit storage.
-- Complete production RAG and AI/ML integration.
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/OWNERSHIP.md](docs/OWNERSHIP.md).
+Work on feature branches, open a pull request, and do not push unreviewed
+changes directly to `master` or force-push shared branches.
