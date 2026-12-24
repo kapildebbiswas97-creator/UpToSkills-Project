@@ -4,10 +4,8 @@ import {
   Send,
   BookOpen,
   AlertCircle,
-  ShieldCheck,
   RotateCcw,
   ExternalLink,
-  Cpu,
   Copy,
   Check,
   Square,
@@ -28,7 +26,6 @@ import { aiProvider } from '../../services/aiProvider';
 import { useDraggableAssistant } from '../../hooks/useDraggableAssistant';
 import { isAssistantProgressiveRevealEnabled } from '../../services/assistantReveal';
 import type { ConversationMessage } from '../../types';
-import { BrandLogo } from '../common/BrandLogo';
 import { SafeMarkdownRenderer } from './SafeMarkdownRenderer';
 import { sanitizeHttpUrl } from '../../services/runtimeConfig';
 import { useAssistantConversations, type AssistantMessageRecord, type VoiceMessageMetadata } from '../../services/assistantConversations';
@@ -40,6 +37,7 @@ import { useAssistantDocuments } from '../../hooks/useAssistantDocuments';
 import { AssistantRealtimeVoiceControl, AssistantVoiceMessageComposer, AssistantVoiceMessagePlayer } from './AssistantVoiceMessage';
 import { AssistantHomepageBackdrop } from './AssistantHomepageBackdrop';
 import { AssistantMascot } from './AssistantMascot';
+import { BrandLogo } from '../common/BrandLogo';
 import { copyTextToClipboard } from '../../utils/clipboard';
 
 type Message = AssistantMessageRecord;
@@ -452,7 +450,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
           role="dialog"
           aria-label="UpToSkills AI Assistant"
           aria-modal={isFullscreen}
-          className={`assistant-panel ${isFullscreen ? 'assistant-panel-expanded assistant-panel-fullscreen assistant-panel-with-homepage-bg rounded-none' : isExpanded ? 'assistant-panel-workspace rounded-2xl' : 'w-[calc(100vw-3rem)] sm:w-[430px] max-w-[min(430px,calc(100vw-3rem))] h-[min(560px,calc(100dvh-5rem))]'} rounded-2xl border border-gray-700 shadow-2xl flex flex-col overflow-hidden`}
+          className={`assistant-panel ${isFullscreen ? 'assistant-panel-expanded assistant-panel-fullscreen assistant-panel-with-homepage-bg' : isExpanded ? 'assistant-panel-workspace' : 'w-[calc(100vw-3rem)] sm:w-[430px] max-w-[min(430px,calc(100vw-3rem))] h-[min(560px,calc(100dvh-5rem))]'} border border-gray-700 shadow-2xl flex flex-col overflow-hidden`}
           style={isExpanded ? undefined : { transform: `translate(${panelOffsetX}px, ${panelOffsetY}px)` }}
         >
           {isFullscreen && <AssistantHomepageBackdrop />}
@@ -483,16 +481,8 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
           >
             <div className="assistant-toolbar-brand-row flex items-center gap-2.5 min-w-0">
               {isExpanded && <button type="button" onClick={() => setIsSidebarOpen(value => !value)} aria-label="Toggle conversation navigation" className="assistant-workspace-menu"><Menu size={19} /></button>}
-              <BrandLogo className={`assistant-logo ${isExpanded ? 'assistant-expanded-toolbar-logo' : 'assistant-primary-logo w-[96px] sm:w-[120px]'} shrink-0 rounded`} />
               <div className="assistant-header-brand-copy min-w-0">
-                <div className="assistant-brand-wordmark flex items-center gap-1.5">
-                  <span>UpToSkills</span>
-                  <span title="Grounded Verification Enabled" className="shrink-0"><ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" /></span>
-                </div>
-                <div className="assistant-provider-status text-[10px] sm:text-[11px] text-gray-300 flex items-center gap-1 truncate">
-                  <Cpu className="w-3 h-3 text-blue-400 shrink-0" aria-hidden="true" />
-                  <span className="truncate">AI Assistant · {providerStatus.providerName} · {providerStatus.model}</span>
-                </div>
+                <BrandLogo className="assistant-header-logo" priority />
               </div>
             </div>
 
@@ -559,10 +549,13 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
             {messages.map(msg => (
               <div
                 key={msg.id}
-                className={`flex flex-col ${msg.sender === 'user' ? 'items-end' : 'items-start'} ai-message-in`}
+                className={`flex ${msg.sender === 'user' ? 'flex-col items-end' : 'items-start gap-2'} ai-message-in`}
               >
+                {msg.sender === 'assistant' && (
+                  <AssistantMascot scopeLabel="UpToSkills assistant" size={34} />
+                )}
                 <div
-                  className={`max-w-[90%] rounded-2xl px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm leading-relaxed ${
+                  className={`max-w-[90%] px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm leading-relaxed ${
                     msg.sender === 'user'
                       ? 'bg-blue-600 text-white rounded-br-none shadow-md'
                       : 'bg-[#1e293b] text-gray-200 border border-gray-700/80 rounded-bl-none shadow-md'

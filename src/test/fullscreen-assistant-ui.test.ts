@@ -13,7 +13,7 @@ describe('fullscreen AI assistant homepage integration & light mode branding', (
     expect(publicAssistant).toContain('import { AssistantHomepageBackdrop }');
     expect(publicAssistant).toContain('{isFullscreen && <AssistantHomepageBackdrop />}');
     expect(publicAssistant).toContain("assistant-panel-with-homepage-bg");
-    expect(publicAssistant).toContain("isFullscreen ? 'assistant-panel-expanded assistant-panel-fullscreen assistant-panel-with-homepage-bg rounded-none'");
+    expect(publicAssistant).toContain("isFullscreen ? 'assistant-panel-expanded assistant-panel-fullscreen assistant-panel-with-homepage-bg'");
     expect(publicAssistant).toContain("assistant-panel-workspace");
     expect(publicAssistant).toContain("isExpanded ? 'bg-transparent' : 'bg-[#111827]/80'");
   });

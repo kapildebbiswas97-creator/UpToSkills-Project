@@ -2,12 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
-import { BrandLogo } from '../../components/common/BrandLogo';
 import { SafeMarkdownRenderer } from '../../components/ai/SafeMarkdownRenderer';
 import { aiProvider } from '../../services/aiProvider';
 import { sanitizeHttpUrl } from '../../services/runtimeConfig';
 import {
-  Bot,
   Send,
   User,
   Sparkles,
@@ -41,6 +39,8 @@ import { useAssistantDocuments } from '../../hooks/useAssistantDocuments';
 import { decideAgentApproval, listAgentApprovals, runAssistantAgent, type AssistantAgentApproval, type AssistantAgentRun } from '../../services/assistantAgent';
 import { db } from '../../services/databaseService';
 import { copyTextToClipboard } from '../../utils/clipboard';
+import { AssistantMascot } from '../../components/ai/AssistantMascot';
+import { BrandLogo } from '../../components/common/BrandLogo';
 
 type ChatMessage = AssistantMessageRecord;
 
@@ -347,8 +347,7 @@ export const InternsAssistantPage: React.FC = () => {
       <div className="assistant-route-header flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-slate-800">
         <div>
           <div className="assistant-route-brand-lockup">
-            <BrandLogo className="assistant-route-brand-logo" priority />
-            <span className="assistant-brand-wordmark">UpToSkills</span>
+            <BrandLogo className="assistant-route-header-logo" priority />
           </div>
           <div className="flex flex-wrap items-center gap-2 mb-1">
             <h1 className="text-2xl font-bold text-white">Interns OS AI Assistant</h1>
@@ -401,15 +400,13 @@ export const InternsAssistantPage: React.FC = () => {
               key={msg.id}
               className={`flex items-start gap-3 ${msg.sender === 'user' ? 'flex-row-reverse' : ''}`}
             >
-              <div
-                className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-xs font-bold ${
-                  msg.sender === 'user'
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-purple-600 text-white'
-                }`}
-              >
-                {msg.sender === 'user' ? <User className="w-4 h-4" aria-hidden="true" /> : <Bot className="w-4 h-4" aria-hidden="true" />}
-              </div>
+              {msg.sender === 'user' ? (
+                <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-xs font-bold bg-blue-600 text-white">
+                  <User className="w-4 h-4" aria-hidden="true" />
+                </div>
+              ) : (
+                <AssistantMascot scopeLabel="Interns OS assistant" size={34} />
+              )}
 
               <div
                 className={`max-w-[85%] rounded-2xl p-4 text-xs leading-relaxed ${
@@ -511,9 +508,7 @@ export const InternsAssistantPage: React.FC = () => {
 
           {loading && (
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-full bg-purple-600 text-white flex items-center justify-center text-xs">
-                <Bot className="w-4 h-4" aria-hidden="true" />
-              </div>
+              <AssistantMascot scopeLabel="Interns OS assistant" size={34} />
               <div className="bg-slate-800 border border-slate-700 p-3 rounded-2xl rounded-tl-none text-xs text-slate-300 flex items-center gap-2">
                 <Sparkles className="w-4 h-4 animate-spin text-purple-400" aria-hidden="true" />
                 Retrieving verified intern policy knowledge...

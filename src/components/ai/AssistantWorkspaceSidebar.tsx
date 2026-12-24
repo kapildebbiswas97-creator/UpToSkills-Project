@@ -44,7 +44,6 @@ export const AssistantWorkspaceSidebar: React.FC<Props> = ({
         <div className="assistant-workspace-brand">
           <div className="assistant-workspace-brand-lockup">
             <BrandLogo priority className="assistant-workspace-logo" />
-            <span className="assistant-brand-wordmark assistant-workspace-wordmark">UpToSkills</span>
           </div>
           <button type="button" className="assistant-workspace-mobile-close" onClick={onCloseMobile} aria-label="Close conversation navigation"><X size={18} /></button>
         </div>

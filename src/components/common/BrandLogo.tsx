@@ -30,11 +30,11 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ className = '', priority =
   }, []);
 
   return (
-    <span className="brand-logo-frame inline-flex max-w-full items-center justify-center overflow-hidden rounded-md shrink-0">
+    <span className="brand-logo-frame inline-flex max-w-full items-center justify-center overflow-visible shrink-0">
       <img
         src={isLight ? '/brand/uptoskills-logo-light.png' : '/brand/uptoskills-logo.png'}
         alt="UpToSkills — Let's Make Freshers Employable!"
-        className={`block h-auto max-w-full object-contain ${className}`}
+        className={`block h-auto max-w-full object-contain [image-rendering:auto] ${className}`}
         width={230}
         height={58}
         loading={priority ? 'eager' : 'lazy'}
