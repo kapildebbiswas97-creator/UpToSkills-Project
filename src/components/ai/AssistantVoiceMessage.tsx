@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AudioLines,
   Headphones,
   LoaderCircle,
   Mic,
@@ -91,12 +92,12 @@ export const AssistantVoiceMessageComposer: React.FC<{
           type="button"
           disabled={disabled || !recorder.supported}
           onClick={() => void recorder.startRecording()}
-          aria-label="Record voice message"
-          title={recorder.supported ? 'Record a voice message' : 'Audio recording is unavailable in this browser'}
+          aria-label="Record and send a voice message"
+          title={recorder.supported ? 'Record an audio voice message with an optional transcript' : 'Audio recording is unavailable in this browser'}
           className="assistant-voice-message-launch"
         >
-          <Mic size={17} aria-hidden="true" />
-          <span className="sr-only">Voice message</span>
+          <AudioLines size={17} aria-hidden="true" />
+          <span className="sr-only">Record and send a voice message</span>
         </button>
       )}
       {recorder.isRecording && (
@@ -229,12 +230,13 @@ export const AssistantRealtimeVoiceControl: React.FC<AssistantVoiceConversationC
         <button
           type="button"
           onClick={onStart}
-          aria-label="Start voice conversation"
+          aria-label="Start continuous voice conversation"
           title="Start continuous hands-free voice conversation"
           className="assistant-realtime-voice-control"
+          disabled={!available}
         >
-          <Headphones size={16} aria-hidden="true" />
-          <span>Start voice conversation</span>
+          <Headphones size={18} aria-hidden="true" />
+          <span className="sr-only">Start continuous voice conversation</span>
         </button>
       </div>
     );

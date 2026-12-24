@@ -22,8 +22,7 @@ import {
   Maximize2,
   Minimize2,
   Menu,
-  AudioLines,
-  Headphones,
+  Mic,
   Volume2,
   VolumeX,
   Pause,
@@ -68,6 +67,7 @@ export const InternsAssistantPage: React.FC = () => {
   const [approvalActionId, setApprovalActionId] = useState<string | null>(null);
   const [approvalError, setApprovalError] = useState('');
   const [isExpanded, setIsExpanded] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [providerStatus, setProviderStatus] = useState(() => aiProvider.getStatus());
@@ -92,6 +92,8 @@ export const InternsAssistantPage: React.FC = () => {
   const hasMountedRef = useRef(false);
   const endRef = useRef<HTMLDivElement>(null);
   const expandedButtonRef = useRef<HTMLButtonElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const sidebarToggleRef = useRef<HTMLButtonElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -128,15 +130,33 @@ export const InternsAssistantPage: React.FC = () => {
   useEffect(() => {
     if (!isExpanded) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setIsExpanded(false);
+      if (event.key !== 'Escape') return;
+      if (isSidebarOpen) {
         setIsSidebarOpen(false);
-        window.requestAnimationFrame(() => expandedButtonRef.current?.focus());
+        window.requestAnimationFrame(() => sidebarToggleRef.current?.focus());
+        return;
       }
+      if (isFullscreen) {
+        setIsFullscreen(false);
+        window.requestAnimationFrame(() => expandedButtonRef.current?.focus());
+        return;
+      }
+      setIsExpanded(false);
+      setIsSidebarOpen(false);
+      window.requestAnimationFrame(() => expandedButtonRef.current?.focus());
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isExpanded]);
+  }, [isExpanded, isFullscreen, isSidebarOpen]);
+
+  useEffect(() => {
+    const element = inputRef.current;
+    if (!element) return;
+    element.style.height = 'auto';
+    const nextHeight = Math.min(element.scrollHeight, 120);
+    element.style.height = `${nextHeight}px`;
+    element.style.overflowY = element.scrollHeight > 120 ? 'auto' : 'hidden';
+  }, [input, isExpanded]);
 
   const handleCopy = (id: string, text: string) => {
     void copyTextToClipboard(text).then(copied => {
@@ -296,10 +316,10 @@ export const InternsAssistantPage: React.FC = () => {
 
   return (
     <div
-      className={`assistant-route-workspace ${isExpanded ? 'assistant-route-workspace-expanded' : 'space-y-6'}`}
+      className={`assistant-route-workspace ${isFullscreen ? 'assistant-route-workspace-expanded' : isExpanded ? 'assistant-route-workspace-floating' : 'space-y-6'}`}
       role={isExpanded ? 'dialog' : undefined}
       aria-label={isExpanded ? 'Interns OS AI assistant workspace' : undefined}
-      aria-modal={isExpanded}
+      aria-modal={isFullscreen}
       onKeyDown={event => {
         if (!isExpanded || event.key !== 'Tab') return;
         const focusable = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])')).filter(element => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden' && getComputedStyle(element).display !== 'none');
@@ -317,7 +337,7 @@ export const InternsAssistantPage: React.FC = () => {
         onRename={history.rename}
         onDelete={history.remove}
         onCloseMobile={() => setIsSidebarOpen(false)}
-        onReturn={() => { setIsExpanded(false); setIsSidebarOpen(false); window.requestAnimationFrame(() => expandedButtonRef.current?.focus()); }}
+        onReturn={() => { setIsExpanded(false); setIsFullscreen(false); setIsSidebarOpen(false); window.requestAnimationFrame(() => expandedButtonRef.current?.focus()); }}
         returnLabel="Return to Interns OS"
         mobileOpen={isSidebarOpen}
         groundedSources={messages[messages.length - 1]?.responseMeta?.citations.length ?? 0}
@@ -351,15 +371,24 @@ export const InternsAssistantPage: React.FC = () => {
         </div>
         <div className="flex items-center gap-2">
           {isExpanded && <button type="button" onClick={() => setIsSidebarOpen(value => !value)} aria-label="Toggle conversation navigation" className="assistant-workspace-menu"><Menu size={18} /></button>}
-          <button type="button" onClick={() => setIsExpanded(value => !value)} className="assistant-route-expand-button text-xs py-1.5 px-3 flex items-center gap-1.5" aria-label={isExpanded ? 'Return to Interns OS' : 'Expand assistant workspace'} ref={expandedButtonRef}>
+          <button type="button" onClick={() => {
+            if (!isExpanded) {
+              setIsExpanded(true);
+              setIsFullscreen(false);
+            } else if (!isFullscreen) {
+              setIsFullscreen(true);
+            } else {
+              setIsFullscreen(false);
+              setIsExpanded(false);
+            }
+          }} className="assistant-route-expand-button text-xs py-1.5 px-3 flex items-center gap-1.5" aria-label={isFullscreen ? 'Return to compact assistant' : isExpanded ? 'Enter full-screen assistant' : 'Expand assistant workspace'} ref={expandedButtonRef}>
             {isExpanded ? <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" /> : <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />}
-            {isExpanded ? 'Return to Interns OS' : 'Expand workspace'}
+            {isFullscreen ? 'Return to workspace' : isExpanded ? 'Full screen' : 'Expand workspace'}
           </button>
           <Button type="button" variant="secondary" onClick={handleClearChat} className="text-xs py-1.5 px-3 flex items-center gap-1.5">
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
             Clear Chat
           </Button>
-          {isExpanded && (voice.canLiveVoice || voice.isLiveMode) && <button type="button" onClick={() => voice.isLiveMode ? voice.stop() : voice.startLive(async transcript => (await submitQuery(transcript, attachmentRef.current ? [attachmentRef.current.id] : [])))} aria-label={voice.isLiveMode ? 'End voice conversation' : 'Start voice conversation'} title="Start voice conversation" className={`p-2 rounded-lg ${voice.isLiveMode ? 'bg-red-600 text-white' : 'text-slate-300 hover:bg-slate-800'}`}><Headphones size={17} aria-hidden="true" /></button>}
           {voice.isSpeaking && <button type="button" onClick={voice.isPaused ? voice.resumePlayback : voice.pausePlayback} aria-label={voice.isPaused ? 'Resume audio playback' : 'Pause audio playback'} className="p-2 rounded-lg text-slate-300 hover:bg-slate-800">{voice.isPaused ? <Play size={17} /> : <Pause size={17} />}</button>}
           {voice.isSpeaking && <button type="button" onClick={voice.stopSpeaking} aria-label="Stop audio playback" className="p-2 rounded-lg text-slate-300 hover:bg-slate-800"><VolumeX size={17} /></button>}
         </div>
@@ -590,11 +619,11 @@ export const InternsAssistantPage: React.FC = () => {
               type="button"
               disabled={isVoiceMessageRecording || voice.isLiveMode || !voice.canRecordAudio || (!voice.isListening && voice.isProcessingAudio)}
               onClick={() => voice.isListening ? voice.stopRecording() : void voice.start(async transcript => await submitQuery(transcript, attachmentRef.current ? [attachmentRef.current.id] : []))}
-              aria-label={voice.isListening ? 'Stop voice transcription' : 'Start voice transcription'}
-              title={voice.canRecordAudio ? 'Record speech and review its transcript' : voice.speechAvailabilityMessage}
+              aria-label={voice.isListening ? 'Stop dictation and review chat message' : 'Dictate one chat message'}
+              title={voice.canRecordAudio ? 'Dictate one chat message and review it before sending' : voice.speechAvailabilityMessage}
               className={`shrink-0 p-2 rounded-xl text-slate-300 hover:bg-slate-800 disabled:opacity-40 ${voice.isListening && !voice.isLiveMode ? 'text-red-400 animate-pulse' : ''}`}
             >
-              <AudioLines size={17} aria-hidden="true" />
+              <Mic size={17} aria-hidden="true" />
             </button>
           </div>
           <div className="assistant-composer-submit-actions">

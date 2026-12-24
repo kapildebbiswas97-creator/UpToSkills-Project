@@ -7,19 +7,15 @@ const ROOT = path.resolve(__dirname, '../..');
 const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 describe('fullscreen AI assistant homepage integration & light mode branding', () => {
-  it('renders the live UpToSkills homepage backdrop only when PublicAIAssistant is expanded', () => {
+  it('uses the real homepage backdrop for fullscreen and no embedded backdrop for expanded PublicAIAssistant', () => {
     const publicAssistant = read('src/components/ai/PublicAIAssistant.tsx');
-    const backdrop = read('src/components/ai/AssistantHomepageBackdrop.tsx');
 
-    expect(publicAssistant).toContain('{isExpanded && <AssistantHomepageBackdrop />}');
-    expect(publicAssistant).toContain("isExpanded ? 'assistant-panel-expanded assistant-panel-with-homepage-bg rounded-none'");
+    expect(publicAssistant).toContain('import { AssistantHomepageBackdrop }');
+    expect(publicAssistant).toContain('{isFullscreen && <AssistantHomepageBackdrop />}');
+    expect(publicAssistant).toContain("assistant-panel-with-homepage-bg");
+    expect(publicAssistant).toContain("isFullscreen ? 'assistant-panel-expanded assistant-panel-fullscreen assistant-panel-with-homepage-bg rounded-none'");
+    expect(publicAssistant).toContain("assistant-panel-workspace");
     expect(publicAssistant).toContain("isExpanded ? 'bg-transparent' : 'bg-[#111827]/80'");
-    expect(backdrop).toContain('aria-hidden="true"');
-    expect(backdrop).toContain("Let&apos;s Make");
-    expect(backdrop).toContain('Freshers');
-    expect(backdrop).toContain('Employable!');
-    expect(backdrop).toContain('UPTOSKILLS PRO');
-    expect(backdrop).toContain('<BrandLogo');
   });
 
   it('keeps complete unclipped logo and wordmark above the sidebar separator', () => {
@@ -35,6 +31,41 @@ describe('fullscreen AI assistant homepage integration & light mode branding', (
     expect(css).toContain('html.light .assistant-panel-with-homepage-bg .assistant-homepage-backdrop');
     expect(css).toContain('html.light .assistant-panel-with-homepage-bg > [role="log"]');
     expect(css).toContain('html.light .assistant-homepage-sun');
+  });
+
+  it('uses polished, accessible fullscreen message and composer layouts', () => {
+    const css = read('src/index.css');
+
+    expect(css).toContain('.assistant-panel-expanded [role="log"] .ai-message-in');
+    expect(css).toContain('scrollbar-gutter: stable');
+    expect(css).toContain('.assistant-panel-expanded .assistant-workspace-composer button:focus-visible');
+    expect(css).toContain('html.light .assistant-panel-expanded [role="log"] .assistant-markdown > div.rounded-lg');
+  });
+
+  it('separates fullscreen, expanded glass, and launcher visual treatments', () => {
+    const css = read('src/index.css');
+
+    expect(css).toContain('.assistant-panel-fullscreen');
+    expect(css).toContain('backdrop-filter: none');
+    expect(css).toContain('.assistant-panel-workspace');
+    expect(css).toContain('backdrop-filter: blur(18px) saturate(135%)');
+    expect(css).toContain('html.light .assistant-launcher');
+  });
+
+  it('restores the original full-page UpToSkills atmospheric texture in fullscreen themes', () => {
+    const css = read('src/index.css');
+
+    expect(css).toContain('.assistant-homepage-backdrop');
+    expect(css).toContain('.assistant-homepage-glow-blue');
+    expect(css).toContain('html.light .assistant-panel-with-homepage-bg .assistant-homepage-backdrop');
+  });
+
+  it('renders tables and blockquotes through the secure markdown renderer', () => {
+    const renderer = read('src/components/ai/SafeMarkdownRenderer.tsx');
+
+    expect(renderer).toContain('assistant-markdown-table-wrap');
+    expect(renderer).toContain('assistant-markdown-blockquote');
+    expect(renderer).not.toContain('dangerouslySetInnerHTML');
   });
 
   it('provides a transparent light-mode logo asset and removes dark frames in light mode', () => {
@@ -87,9 +118,37 @@ describe('fullscreen AI assistant homepage integration & light mode branding', (
       expect(file).toContain('onResumeConversation={voice.resumeConversation}');
       expect(file).toContain('onStopSpeaking={voice.stopSpeaking}');
     }
-    expect(voiceControl).toContain('Start voice conversation');
+    expect(voiceControl).toContain('Start continuous voice conversation');
+    expect(voiceControl).not.toContain('<span>Start voice conversation</span>');
     expect(voiceControl).toContain('End voice conversation');
     expect(voiceControl).toContain('Mute microphone');
     expect(voiceControl).toContain('Interrupt AI response and speak');
+  });
+
+  it('keeps live conversation, voice-message recording, and chat dictation as distinct controls', () => {
+    const publicAssistant = read('src/components/ai/PublicAIAssistant.tsx');
+    const internsAssistant = read('src/components/ai/InternsOSAIAssistant.tsx');
+    const internsPage = read('src/pages/interns-os/InternsAssistantPage.tsx');
+    const voiceControl = read('src/components/ai/AssistantVoiceMessage.tsx');
+
+    expect(publicAssistant).not.toContain('isExpanded && (voice.canLiveVoice');
+    expect(internsAssistant).not.toContain('isExpanded && (voice.canLiveVoice');
+    expect(internsPage).not.toContain('isExpanded && (voice.canLiveVoice');
+    expect(publicAssistant).toContain('Dictate one chat message');
+    expect(internsAssistant).toContain('Dictate one chat message');
+    expect(internsPage).toContain('Dictate one chat message');
+    expect(voiceControl).toContain('Record and send a voice message');
+  });
+
+  it('makes the floating header draggable and removes dedicated position controls', () => {
+    const publicAssistant = read('src/components/ai/PublicAIAssistant.tsx');
+    const internsAssistant = read('src/components/ai/InternsOSAIAssistant.tsx');
+
+    for (const source of [publicAssistant, internsAssistant]) {
+      expect(source).toContain('assistant-floating-header-drag');
+      expect(source).toContain("target instanceof Element && target.closest('button, a, input, select, textarea, [role=\"button\"]')");
+      expect(source).not.toContain('aria-label="Move AI assistant"');
+      expect(source).not.toContain('aria-label="Reset assistant position"');
+    }
   });
 });

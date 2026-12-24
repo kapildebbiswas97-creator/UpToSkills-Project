@@ -1,6 +1,5 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+﻿import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
-  Bot,
   X,
   Send,
   BookOpen,
@@ -13,14 +12,10 @@ import {
   Square,
   RefreshCw,
   Cpu,
-  GripVertical,
-  LocateFixed,
-  Move,
   Maximize2,
   Minimize2,
   Menu,
-  AudioLines,
-  Headphones,
+  Mic,
   Paperclip,
   Volume2,
   VolumeX,
@@ -36,7 +31,6 @@ import { aiProvider } from '../../services/aiProvider';
 import { sanitizeHttpUrl } from '../../services/runtimeConfig';
 import { useDraggableAssistant } from '../../hooks/useDraggableAssistant';
 import { isAssistantProgressiveRevealEnabled } from '../../services/assistantReveal';
-import { AssistantPositionControls } from './AssistantPositionControls';
 import { useAssistantConversations, type AssistantMessageRecord, type VoiceMessageMetadata } from '../../services/assistantConversations';
 import { AssistantWorkspaceSidebar } from './AssistantWorkspaceSidebar';
 import { useAssistantVoice } from '../../hooks/useAssistantVoice';
@@ -44,6 +38,7 @@ import { AssistantTranscriptReview } from './AssistantTranscriptReview';
 import type { AssistantDocumentRef } from '../../services/assistantDocuments';
 import { useAssistantDocuments } from '../../hooks/useAssistantDocuments';
 import { AssistantRealtimeVoiceControl, AssistantVoiceMessageComposer, AssistantVoiceMessagePlayer } from './AssistantVoiceMessage';
+import { AssistantMascot } from './AssistantMascot';
 import { copyTextToClipboard } from '../../utils/clipboard';
 
 type Message = AssistantMessageRecord;
@@ -58,8 +53,8 @@ const INTERNS_WELCOME: Message[] = [{
 export const InternsOSAIAssistant: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [showPositionControls, setShowPositionControls] = useState(false);
   const [input, setInput] = useState('');
   const [attachment, setAttachment] = useState<AssistantDocumentRef | null>(null);
   const [attachmentError, setAttachmentError] = useState('');
@@ -77,6 +72,7 @@ export const InternsOSAIAssistant: React.FC = () => {
   const launcherRef = useRef<HTMLButtonElement>(null);
   const expandedButtonRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const sidebarToggleRef = useRef<HTMLButtonElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const voice = useAssistantVoice('interns_os', {
     onInterruptAI: () => {
@@ -94,7 +90,7 @@ export const InternsOSAIAssistant: React.FC = () => {
   isTypingRef.current = isTyping;
   const attachmentRef = useRef(attachment);
   attachmentRef.current = attachment;
-  const drag = useDraggableAssistant({ scope: 'interns_os' });
+  const drag = useDraggableAssistant({ scope: 'interns_os', suspended: isOpen });
   const [viewport, setViewport] = useState({ width: typeof window !== 'undefined' ? window.innerWidth : 1280, height: typeof window !== 'undefined' ? window.innerHeight : 800 });
   const shouldAutoScrollRef = useRef(true);
   const revealTimers = useRef<Map<string, number>>(new Map());
@@ -108,24 +104,42 @@ export const InternsOSAIAssistant: React.FC = () => {
       .catch(() => { /* Optional live status check */ });
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        if (isExpanded) {
-          setIsExpanded(false);
-          setIsSidebarOpen(false);
-          return;
-        }
-        voice.stop();
-        setIsOpen(false);
-        setIsExpanded(false);
-        launcherRef.current?.focus();
+      if (event.key !== 'Escape') return;
+      if (isExpanded && isSidebarOpen) {
+        setIsSidebarOpen(false);
+        window.requestAnimationFrame(() => sidebarToggleRef.current?.focus());
+        return;
       }
+      if (isFullscreen) {
+        setIsFullscreen(false);
+        window.requestAnimationFrame(() => expandedButtonRef.current?.focus());
+        return;
+      }
+      if (isExpanded) {
+        setIsExpanded(false);
+        setIsSidebarOpen(false);
+        window.requestAnimationFrame(() => expandedButtonRef.current?.focus());
+        return;
+      }
+      voice.stop();
+      setIsOpen(false);
+      setIsExpanded(false);
+      window.requestAnimationFrame(() => launcherRef.current?.focus());
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
       active = false;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [isExpanded, isOpen]);
+  }, [isExpanded, isFullscreen, isOpen, isSidebarOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const frame = window.requestAnimationFrame(() => {
+      if (!isExpanded) inputRef.current?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -353,8 +367,18 @@ export const InternsOSAIAssistant: React.FC = () => {
     catch { setAttachmentError('The private document could not be deleted from storage.'); }
   };
 
-  const panelWidth = Math.min(440, viewport.width - (viewport.width < 640 ? 48 : 16));
+  const panelWidth = isExpanded && !isFullscreen
+    ? Math.min(820, viewport.width - 32)
+    : Math.min(440, viewport.width - (viewport.width < 640 ? 48 : 16));
   const panelHeight = Math.min(560, viewport.height - 80);
+  const workspaceWidth = Math.min(820, viewport.width - 32);
+  const workspaceHeight = Math.min(720, viewport.height - 32);
+  const workspaceLeft = drag.position
+    ? Math.min(Math.max(8, drag.position.left), Math.max(8, viewport.width - workspaceWidth - 8))
+    : Math.max(8, (viewport.width - workspaceWidth) / 2);
+  const workspaceTop = drag.position
+    ? Math.min(Math.max(8, drag.position.top), Math.max(8, viewport.height - workspaceHeight - 8))
+    : Math.max(8, (viewport.height - workspaceHeight) / 2);
   const panelMargin = 8;
   let baseLeft = 0;
   let baseTop = 0;
@@ -379,7 +403,11 @@ export const InternsOSAIAssistant: React.FC = () => {
       const last = focusable[focusable.length - 1];
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-    }} style={isExpanded ? { inset: 0, left: 0, top: 0, width: '100vw', height: '100dvh', transform: 'none' } : drag.style} className={`fixed ${isExpanded ? 'z-[100]' : 'z-50'}`}>
+    }} style={isFullscreen
+      ? { inset: 0, left: 0, top: 0, width: '100vw', height: '100dvh', transform: 'none' }
+      : isExpanded
+        ? { left: workspaceLeft, top: workspaceTop, width: workspaceWidth, height: workspaceHeight, transform: 'none' }
+        : drag.style} className={`fixed ${isExpanded ? 'z-[100]' : 'z-50'}`}>
       {!isOpen && (
         <button
           ref={launcherRef}
@@ -391,14 +419,12 @@ export const InternsOSAIAssistant: React.FC = () => {
           }}
           aria-expanded={false}
           title="Drag to reposition; click to open"
-          className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-r from-orange-600 via-amber-600 to-emerald-600 text-white font-bold shadow-2xl shadow-orange-950/40 hover:scale-105 active:scale-95 transition-all duration-200 border border-white/20 touch-none select-none"
+          className="assistant-launcher relative flex h-14 w-14 shrink-0 items-center justify-center bg-transparent text-white font-bold touch-none select-none"
           style={{ userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none', touchAction: 'none' }}
           aria-label="Open Interns OS Workflow Assistant (drag to reposition)"
         >
-          <GripVertical className="absolute left-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/75" aria-hidden="true" />
-          <Bot className="w-5 h-5 text-white" aria-hidden="true" />
+          <AssistantMascot scopeLabel="Interns OS Workflow Assistant" />
           <span className="sr-only">Interns OS Helper</span>
-          <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-emerald-400"></span>
         </button>
       )}
 
@@ -406,8 +432,8 @@ export const InternsOSAIAssistant: React.FC = () => {
         <div
           role="dialog"
           aria-label="Interns OS Workflow Assistant"
-          aria-modal={isExpanded}
-          className={`assistant-panel ${isExpanded ? 'assistant-panel-expanded rounded-none' : 'w-[calc(100vw-3rem)] sm:w-[440px] max-w-[min(440px,calc(100vw-3rem))] h-[min(560px,calc(100dvh-5rem))]'} rounded-2xl border border-gray-700 shadow-2xl flex flex-col overflow-hidden`}
+          aria-modal={isFullscreen}
+          className={`assistant-panel ${isFullscreen ? 'assistant-panel-expanded assistant-panel-fullscreen rounded-none' : isExpanded ? 'assistant-panel-workspace rounded-2xl' : 'w-[calc(100vw-3rem)] sm:w-[440px] max-w-[min(440px,calc(100vw-3rem))] h-[min(560px,calc(100dvh-5rem))]'} rounded-2xl border border-gray-700 shadow-2xl flex flex-col overflow-hidden`}
           style={isExpanded ? undefined : { transform: `translate(${panelOffsetX}px, ${panelOffsetY}px)` }}
         >
           {isExpanded && <AssistantWorkspaceSidebar
@@ -419,27 +445,24 @@ export const InternsOSAIAssistant: React.FC = () => {
             onRename={history.rename}
             onDelete={history.remove}
             onCloseMobile={() => setIsSidebarOpen(false)}
-            onReturn={() => { setIsExpanded(false); setIsSidebarOpen(false); window.requestAnimationFrame(() => expandedButtonRef.current?.focus()); }}
+            onReturn={() => { setIsExpanded(false); setIsFullscreen(false); setIsSidebarOpen(false); window.requestAnimationFrame(() => expandedButtonRef.current?.focus()); }}
             mobileOpen={isSidebarOpen}
             groundedSources={messages[messages.length - 1]?.responseMeta?.citations.length ?? 0}
             latestProvider={messages[messages.length - 1]?.responseMeta?.provider?.name}
             busy={isTyping}
           />}
-          <div className="assistant-workspace-toolbar p-3.5 sm:p-4 border-b border-gray-700 flex items-center justify-between gap-2">
+          <div
+            className={`assistant-workspace-toolbar p-3.5 sm:p-4 border-b border-gray-700 flex items-center justify-between gap-2 ${isFullscreen ? '' : 'assistant-floating-header-drag'}`}
+            onPointerDown={event => {
+              if (isFullscreen) return;
+              const target = event.target;
+              if (target instanceof Element && target.closest('button, a, input, select, textarea, [role="button"]')) return;
+              event.preventDefault();
+              drag.startDrag(event);
+            }}
+          >
             <div className="assistant-toolbar-brand-row flex items-center gap-2.5 min-w-0">
               {isExpanded && <button type="button" onClick={() => setIsSidebarOpen(value => !value)} aria-label="Toggle conversation navigation" className="assistant-workspace-menu"><Menu size={19} /></button>}
-              {!isExpanded && (
-                <button
-                  type="button"
-                  onPointerDown={drag.startDrag}
-                  onKeyDown={drag.handleKeyDown}
-                  aria-label="Move AI assistant"
-                  title="Drag to move; arrow keys to reposition; Home resets"
-                  className={`p-1.5 rounded-lg text-gray-300 hover:text-white hover:bg-gray-800 transition-colors touch-none select-none ${drag.isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
-                >
-                  <GripVertical className="w-4 h-4" aria-hidden="true" />
-                </button>
-              )}
               <BrandLogo className="assistant-logo assistant-primary-logo w-[96px] sm:w-[120px] shrink-0 rounded" />
               <div className="assistant-header-brand-copy min-w-0">
                 <div className="assistant-brand-wordmark flex items-center gap-1.5">
@@ -462,46 +485,30 @@ export const InternsOSAIAssistant: React.FC = () => {
               <button
                 type="button"
                 ref={expandedButtonRef}
-                onClick={() => setIsExpanded(value => !value)}
+                onClick={() => {
+                  if (!isExpanded) {
+                    setIsExpanded(true);
+                    setIsFullscreen(false);
+                    return;
+                  }
+                  if (!isFullscreen) {
+                    setIsFullscreen(true);
+                    return;
+                  }
+                  setIsFullscreen(false);
+                  setIsExpanded(false);
+                }}
                 aria-expanded={isExpanded}
-                aria-label={isExpanded ? 'Return to Interns OS' : 'Expand assistant workspace'}
-                title={isExpanded ? 'Return to Interns OS' : 'Expand assistant workspace'}
+                aria-label={isFullscreen ? 'Return to compact assistant' : isExpanded ? 'Enter full-screen assistant' : 'Expand assistant workspace'}
+                title={isFullscreen ? 'Return to compact assistant' : isExpanded ? 'Enter full-screen assistant' : 'Expand assistant workspace'}
                 className="p-2 rounded-lg text-gray-300 hover:text-white hover:bg-gray-800 transition-colors"
               >
                 {isExpanded ? <Minimize2 className="w-4 h-4" aria-hidden="true" /> : <Maximize2 className="w-4 h-4" aria-hidden="true" />}
               </button>
-              {isExpanded && (voice.canLiveVoice || voice.isLiveMode) && <button
-                type="button"
-                disabled={!voice.canLiveVoice && !voice.isLiveMode}
-                onClick={() => voice.isLiveMode ? voice.stop() : voice.startLive(async transcript => (await submitQuery(transcript, attachmentRef.current ? [attachmentRef.current.id] : [])))}
-                aria-label={voice.isLiveMode ? 'End voice conversation' : 'Start voice conversation'}
-                title={voice.canLiveVoice ? (voice.isLiveMode ? 'End voice conversation' : 'Start voice conversation') : voice.speechAvailabilityMessage}
-                className={`p-2 rounded-lg transition-colors disabled:opacity-40 ${voice.isLiveMode ? 'bg-red-600 text-white' : 'text-gray-300 hover:text-white hover:bg-gray-800'}`}
-              ><Headphones size={17} /></button>}
               {voice.isSpeaking && <>
                 <button type="button" onClick={voice.isPaused ? voice.resumePlayback : voice.pausePlayback} aria-label={voice.isPaused ? 'Resume audio playback' : 'Pause audio playback'} title={voice.isPaused ? 'Resume audio playback' : 'Pause audio playback'} className="p-2 rounded-lg text-gray-300 hover:text-white hover:bg-gray-800">{voice.isPaused ? <Play size={17} /> : <Pause size={17} />}</button>
                 <button type="button" onClick={voice.stopSpeaking} aria-label="Stop audio playback" title="Stop audio playback" className="p-2 rounded-lg text-gray-300 hover:text-white hover:bg-gray-800"><VolumeX size={17} /></button>
               </>}
-              {!isExpanded && <button
-                type="button"
-                onClick={() => setShowPositionControls(value => !value)}
-                aria-expanded={showPositionControls}
-                aria-controls="interns-assistant-position-controls"
-                title="Choose assistant position"
-                aria-label="Choose assistant position"
-                className="p-2 rounded-lg text-gray-300 hover:text-white hover:bg-gray-800 transition-colors"
-              >
-                <Move className="w-4 h-4" aria-hidden="true" />
-              </button>}
-              {!isExpanded && <button
-                type="button"
-                onClick={drag.resetPosition}
-                title="Reset assistant position"
-                aria-label="Reset assistant position"
-                className="p-2 rounded-lg text-gray-300 hover:text-white hover:bg-gray-800 transition-colors"
-              >
-                <LocateFixed className="w-4 h-4" />
-              </button>}
               <button
                 type="button"
                 onClick={handleReset}
@@ -513,7 +520,7 @@ export const InternsOSAIAssistant: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => { voice.stop(); abortControllerRef.current?.abort(); setIsOpen(false); setIsExpanded(false); }}
+                onClick={() => { voice.stop(); abortControllerRef.current?.abort(); setIsOpen(false); setIsExpanded(false); setIsFullscreen(false); }}
                 className="p-2 rounded-lg text-gray-300 hover:text-white hover:bg-gray-800 transition-colors"
                 aria-label="Close Assistant"
               >
@@ -521,14 +528,6 @@ export const InternsOSAIAssistant: React.FC = () => {
               </button>
             </div>
           </div>
-
-          {showPositionControls && !isExpanded && (
-            <AssistantPositionControls
-              id="interns-assistant-position-controls"
-              onSelect={drag.setPreset}
-              onClose={() => setShowPositionControls(false)}
-            />
-          )}
 
           <div
             ref={conversationRef}
@@ -778,11 +777,11 @@ export const InternsOSAIAssistant: React.FC = () => {
               type="button"
               disabled={isVoiceMessageRecording || voice.isLiveMode || !voice.canRecordAudio || (!voice.isListening && voice.isProcessingAudio)}
               onClick={() => voice.isListening ? voice.stopRecording() : void voice.start(async transcript => await submitQuery(transcript, attachmentRef.current ? [attachmentRef.current.id] : []))}
-              aria-label={voice.isListening ? 'Stop voice transcription' : 'Start voice transcription'}
-              title={voice.canRecordAudio ? 'Record speech and review its transcript' : voice.speechAvailabilityMessage}
+              aria-label={voice.isListening ? 'Stop dictation and review chat message' : 'Dictate one chat message'}
+              title={voice.canRecordAudio ? 'Dictate one chat message and review it before sending' : voice.speechAvailabilityMessage}
               className={`p-2 rounded-xl text-gray-300 hover:text-white hover:bg-gray-800 disabled:opacity-40 ${voice.isListening && !voice.isLiveMode ? 'text-red-400 animate-pulse' : ''}`}
             >
-              <AudioLines size={17} aria-hidden="true" />
+              <Mic size={17} aria-hidden="true" />
             </button>
             </div>
             <div className="assistant-composer-submit-actions">

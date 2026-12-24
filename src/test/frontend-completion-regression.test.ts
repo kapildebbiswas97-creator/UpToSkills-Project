@@ -159,12 +159,10 @@ describe('voice assistant hardening regressions', () => {
   });
 });
 
-describe('assistant frosted conversation veil', () => {
-  it('keeps hero copy behind the conversation log legible in both dark and light expanded assistants', () => {
+describe('assistant conversation backdrop', () => {
+  it('keeps the homepage texture clear behind expanded assistant conversation logs', () => {
     const css = read('src/index.css');
-    expect(css).toMatch(/\.assistant-panel-with-homepage-bg > \[role="log"\] \{[^}]*backdrop-filter: blur\(/);
-    expect(css).toMatch(/html\.light \.assistant-panel-with-homepage-bg > \[role="log"\] \{[^}]*backdrop-filter: blur\(/);
-    expect(css).not.toMatch(/html\.light \.assistant-panel-with-homepage-bg > \[role="log"\] \{\s*background: transparent !important;/);
+    expect(css).toMatch(/html\.light \.assistant-panel-with-homepage-bg > \[role="log"\] \{\s*background: transparent !important;[^}]*backdrop-filter: none;/);
   });
 });
 

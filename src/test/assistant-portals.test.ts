@@ -29,21 +29,55 @@ describe('assistant portal navigation regressions', () => {
     expect(dashboard).toContain('to="/interns-os/assistant"');
   });
 
-  it('makes both assistants movable, persistent, and resettable', () => {
+  it('makes both floating assistants draggable from their headers', () => {
     const publicAssistant = source('components/ai/PublicAIAssistant.tsx');
     const internsAssistant = source('components/ai/InternsOSAIAssistant.tsx');
 
     for (const assistant of [publicAssistant, internsAssistant]) {
       expect(assistant).toContain('useDraggableAssistant');
-      expect(assistant).toContain('drag.resetPosition');
-      expect(assistant).toContain('GripVertical');
-      expect(assistant).toContain('aria-label="Move AI assistant"');
-      expect(assistant).toContain('aria-label="Reset assistant position"');
-      expect(assistant).toContain('touch-none');
+      expect(assistant).toContain('assistant-floating-header-drag');
+      expect(assistant).not.toContain('aria-label="Move AI assistant"');
+      expect(assistant).not.toContain('aria-label="Reset assistant position"');
     }
 
     expect(publicAssistant).toContain("scope: 'public'");
     expect(internsAssistant).toContain("scope: 'interns_os'");
+  });
+
+  it('uses theme-specific owl mascot artwork in both floating launchers', () => {
+    const publicAssistant = source('components/ai/PublicAIAssistant.tsx');
+    const internsAssistant = source('components/ai/InternsOSAIAssistant.tsx');
+    const mascot = source('components/ai/AssistantMascot.tsx');
+    const css = source('index.css');
+
+    for (const assistant of [publicAssistant, internsAssistant]) {
+      expect(assistant).toContain('<AssistantMascot');
+      expect(assistant).not.toContain('<Bot ');
+    }
+    expect(mascot).toContain('/brand/mascot/uptoskills-owl-dark.png');
+    expect(mascot).toContain('/brand/mascot/uptoskills-owl-light.png');
+    expect(css).toContain('object-fit: contain');
+  });
+
+  it('does not mutate floating launcher position when opening expanded or fullscreen modes', () => {
+    const publicAssistant = source('components/ai/PublicAIAssistant.tsx');
+    const internsAssistant = source('components/ai/InternsOSAIAssistant.tsx');
+    const draggableHook = source('hooks/useDraggableAssistant.ts');
+
+    for (const assistant of [publicAssistant, internsAssistant]) {
+      expect(assistant).not.toContain("drag.setPreset('center')");
+      expect(assistant).toContain('suspended: isOpen');
+    }
+    expect(draggableHook).toContain('if (suspended) return');
+  });
+
+  it('keeps the mascot static without blink or wink animation code', () => {
+    const mascot = source('components/ai/AssistantMascot.tsx');
+
+    expect(mascot).not.toContain('setTimeout');
+    expect(mascot).not.toContain('eyelid');
+    expect(mascot).not.toContain('blink');
+    expect(mascot).not.toContain('wink');
   });
 
   it('keeps expanded workspace and return controls on both floating assistants', () => {
@@ -52,11 +86,11 @@ describe('assistant portal navigation regressions', () => {
 
     for (const assistant of [publicAssistant, internsAssistant]) {
       expect(assistant).toContain('assistant-panel-expanded');
-      expect(assistant).toContain('aria-label={isExpanded ?');
-      expect(assistant).toContain('setIsExpanded(value => !value)');
-      expect(assistant).toContain('<AssistantPositionControls');
+      expect(assistant).toContain('assistant-panel-workspace');
+      expect(assistant).toContain('Enter full-screen assistant');
+      expect(assistant).toContain('setIsFullscreen(true)');
+      expect(assistant).toContain('setIsExpanded(false)');
       expect(assistant).toContain('aria-label="Start new conversation"');
-      expect(assistant).toContain('aria-label="Reset assistant position"');
     }
   });
 

@@ -118,8 +118,58 @@ export const SafeMarkdownRenderer: React.FC<SafeMarkdownRendererProps> = ({ cont
         listItems = [];
       };
 
-      lines.forEach((line, lineIdx) => {
+      let lineIdx = 0;
+      while (lineIdx < lines.length) {
+        const line = lines[lineIdx];
         const key = `${i}-${lineIdx}`;
+        const nextLine = lines[lineIdx + 1];
+        if (
+          line.includes('|') &&
+          nextLine &&
+          /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(nextLine)
+        ) {
+          flushList();
+          const parseRow = (row: string) => row
+            .trim()
+            .replace(/^\|/, '')
+            .replace(/\|$/, '')
+            .split('|')
+            .map(cell => cell.trim());
+          const headers = parseRow(line);
+          const tableRows: string[][] = [];
+          lineIdx += 2;
+          while (lineIdx < lines.length && lines[lineIdx].includes('|') && lines[lineIdx].trim()) {
+            tableRows.push(parseRow(lines[lineIdx]));
+            lineIdx += 1;
+          }
+          elements.push(
+            <div key={`table-${key}`} className="assistant-markdown-table-wrap my-2 overflow-x-auto">
+              <table className="assistant-markdown-table w-full border-collapse text-left">
+                <thead>
+                  <tr>
+                    {headers.map((header, headerIndex) => (
+                      <th key={headerIndex} className="border px-2.5 py-1.5 font-semibold">
+                        {renderInlineMarkdown(header)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {tableRows.map((row, rowIndex) => (
+                    <tr key={rowIndex}>
+                      {row.map((cell, cellIndex) => (
+                        <td key={cellIndex} className="border px-2.5 py-1.5 align-top">
+                          {renderInlineMarkdown(cell)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          );
+          continue;
+        }
         if (line.startsWith('- ')) {
           if (listType !== 'ul') {
             flushList();
@@ -131,7 +181,8 @@ export const SafeMarkdownRenderer: React.FC<SafeMarkdownRendererProps> = ({ cont
               {renderInlineMarkdown(line.slice(2))}
             </li>
           );
-          return;
+          lineIdx += 1;
+          continue;
         }
         if (/^\d+\.\s/.test(line)) {
           if (listType !== 'ol') {
@@ -144,11 +195,18 @@ export const SafeMarkdownRenderer: React.FC<SafeMarkdownRendererProps> = ({ cont
               {renderInlineMarkdown(line.replace(/^\d+\.\s/, ''))}
             </li>
           );
-          return;
+          lineIdx += 1;
+          continue;
         }
 
         flushList();
-        if (line.startsWith('### ')) {
+        if (line.startsWith('> ')) {
+          elements.push(
+            <blockquote key={key} className="assistant-markdown-blockquote my-2 border-l-2 pl-3 italic">
+              {renderInlineMarkdown(line.slice(2))}
+            </blockquote>
+          );
+        } else if (line.startsWith('### ')) {
           elements.push(
             <h4 key={key} className="font-bold text-white text-xs mt-2 mb-1">
               {line.slice(4)}
@@ -169,7 +227,8 @@ export const SafeMarkdownRenderer: React.FC<SafeMarkdownRendererProps> = ({ cont
             </p>
           );
         }
-      });
+        lineIdx += 1;
+      }
 
       flushList();
     }

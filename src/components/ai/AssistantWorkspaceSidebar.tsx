@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, FileText, MessageSquarePlus, Pencil, Search, Trash2, X } from 'lucide-react';
 import type { AssistantConversation } from '../../services/assistantConversations';
 import { BrandLogo } from '../common/BrandLogo';
@@ -25,11 +25,18 @@ export const AssistantWorkspaceSidebar: React.FC<Props> = ({
   groundedSources, latestProvider, busy
 }) => {
   const [query, setQuery] = useState('');
+  const mobileCloseRef = useRef<HTMLButtonElement>(null);
   const accent = scope === 'public' ? 'blue' : 'orange';
   const filtered = useMemo(() => conversations.filter(conversation =>
     conversation.title.toLowerCase().includes(query.toLowerCase()) ||
     conversation.messages.some(message => message.text.toLowerCase().includes(query.toLowerCase()))
   ), [conversations, query]);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const frame = window.requestAnimationFrame(() => mobileCloseRef.current?.focus({ preventScroll: true }));
+    return () => window.cancelAnimationFrame(frame);
+  }, [mobileOpen]);
 
   return (
     <>

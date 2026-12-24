@@ -26,6 +26,7 @@ export interface VoiceMessageMetadata {
 export interface AssistantConversation {
   id: string;
   title: string;
+  titleEdited?: boolean;
   updatedAt: number;
   messages: AssistantMessageRecord[];
 }
@@ -100,6 +101,22 @@ export function assistantConversationTitle(messages: AssistantMessageRecord[], f
   const firstUserMessage = messages.find(message => message.sender === 'user')?.text.trim();
   if (!firstUserMessage) return fallback;
   return firstUserMessage.length > 48 ? `${firstUserMessage.slice(0, 47).trimEnd()}…` : firstUserMessage;
+}
+
+export function upsertActiveConversation(
+  current: AssistantConversation[],
+  activeId: string,
+  messages: AssistantMessageRecord[]
+): AssistantConversation[] {
+  const existing = current.find(conversation => conversation.id === activeId);
+  const keepCustomTitle = Boolean(existing && existing.titleEdited);
+  return [{
+    id: activeId,
+    title: keepCustomTitle && existing ? existing.title : assistantConversationTitle(messages),
+    ...(keepCustomTitle ? { titleEdited: true } : {}),
+    updatedAt: Date.now(),
+    messages
+  }, ...current.filter(conversation => conversation.id !== activeId)];
 }
 
 function newConversationId(): string {
