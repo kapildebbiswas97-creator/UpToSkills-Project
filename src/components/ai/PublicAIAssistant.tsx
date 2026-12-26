@@ -36,7 +36,13 @@ import type { AssistantDocumentRef } from '../../services/assistantDocuments';
 import { useAssistantDocuments } from '../../hooks/useAssistantDocuments';
 import { AssistantRealtimeVoiceControl, AssistantVoiceMessageComposer, AssistantVoiceMessagePlayer } from './AssistantVoiceMessage';
 import { AssistantHomepageBackdrop } from './AssistantHomepageBackdrop';
-import { AssistantMascot } from './AssistantMascot';
+import {
+  AssistantMascot,
+  AssistantMascotIntro,
+  computeMascotIntroPlacement,
+  persistMascotIntroSeen,
+  readMascotIntroSeen
+} from './AssistantMascot';
 import { BrandLogo } from '../common/BrandLogo';
 import { copyTextToClipboard } from '../../utils/clipboard';
 
@@ -54,6 +60,16 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
   const [isExpanded, setIsExpanded] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const introStorageKey = 'uptoskills_assistant_mascot_intro_seen';
+  const [showMascotIntro, setShowMascotIntro] = useState(() => !readMascotIntroSeen(introStorageKey));
+  const dismissMascotIntro = useCallback(() => {
+    persistMascotIntroSeen(introStorageKey);
+    setShowMascotIntro(false);
+  }, []);
+  const openAssistantFromLauncher = useCallback(() => {
+    dismissMascotIntro();
+    setIsOpen(true);
+  }, [dismissMascotIntro]);
   const [input, setInput] = useState('');
   const [attachment, setAttachment] = useState<AssistantDocumentRef | null>(null);
   const [attachmentError, setAttachmentError] = useState('');
@@ -410,6 +426,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
   let globalTop = Math.min(Math.max(panelMargin, baseTop), viewport.height - panelHeight - panelMargin);
   const panelOffsetX = globalLeft - baseLeft;
   const panelOffsetY = globalTop - baseTop;
+  const introPlacement = computeMascotIntroPlacement(drag.position, viewport);
 
   return (
     <div ref={drag.containerRef} onKeyDown={event => {
@@ -426,23 +443,38 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
         ? { left: workspaceLeft, top: workspaceTop, width: workspaceWidth, height: workspaceHeight, transform: 'none' }
         : drag.style} className={`fixed ${isExpanded ? 'z-[100]' : 'z-50'}`}>
       {!isOpen && (
-        <button
-          ref={launcherRef}
-          type="button"
-          onPointerDown={drag.startDrag}
-          onClick={() => {
-            if (drag.consumeDrag()) return;
-            setIsOpen(true);
-          }}
-          aria-expanded={false}
-          title="Drag to reposition; click to open"
-          className="assistant-launcher relative flex h-14 w-14 shrink-0 items-center justify-center bg-transparent text-white font-bold touch-none select-none"
-          style={{ userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none', touchAction: 'none' }}
-          aria-label="Open UpToSkills AI Assistant (drag to reposition)"
-        >
-          <AssistantMascot scopeLabel="UpToSkills AI Assistant" />
-          <span className="sr-only">AI Assistant</span>
-        </button>
+        <>
+          {showMascotIntro && (
+            <AssistantMascotIntro
+              id="public-assistant-mascot-intro"
+              placement={introPlacement.placement}
+              verticalAlign={introPlacement.verticalAlign}
+              onDismiss={dismissMascotIntro}
+              onStartChat={openAssistantFromLauncher}
+            />
+          )}
+          <button
+            ref={launcherRef}
+            type="button"
+            onPointerDown={drag.startDrag}
+            onClick={() => {
+              if (drag.consumeDrag()) return;
+              openAssistantFromLauncher();
+            }}
+            aria-expanded={false}
+            aria-describedby={showMascotIntro ? 'public-assistant-mascot-intro' : undefined}
+            title="Drag to reposition; click to open"
+            className="assistant-launcher relative inline-flex flex-col shrink-0 items-center justify-center bg-transparent text-white font-bold touch-none select-none"
+            style={{ userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none', touchAction: 'none' }}
+            aria-label="Open UpToSkills AI Assistant (drag to reposition)"
+          >
+            <AssistantMascot
+              scopeLabel="UpToSkills AI Assistant"
+              variant="launcher"
+            />
+            <span className="sr-only">AI Assistant</span>
+          </button>
+        </>
       )}
 
       {isOpen && (
@@ -450,7 +482,7 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
           role="dialog"
           aria-label="UpToSkills AI Assistant"
           aria-modal={isFullscreen}
-          className={`assistant-panel ${isFullscreen ? 'assistant-panel-expanded assistant-panel-fullscreen assistant-panel-with-homepage-bg' : isExpanded ? 'assistant-panel-workspace' : 'w-[calc(100vw-3rem)] sm:w-[430px] max-w-[min(430px,calc(100vw-3rem))] h-[min(560px,calc(100dvh-5rem))]'} border border-gray-700 shadow-2xl flex flex-col overflow-hidden`}
+          className={`assistant-panel assistant-panel-smooth-open ${isFullscreen ? 'assistant-panel-expanded assistant-panel-fullscreen assistant-panel-with-homepage-bg' : isExpanded ? 'assistant-panel-workspace' : 'w-[calc(100vw-3rem)] sm:w-[430px] max-w-[min(430px,calc(100vw-3rem))] h-[min(560px,calc(100dvh-5rem))]'} border border-gray-700 shadow-2xl flex flex-col overflow-hidden`}
           style={isExpanded ? undefined : { transform: `translate(${panelOffsetX}px, ${panelOffsetY}px)` }}
         >
           {isFullscreen && <AssistantHomepageBackdrop />}
@@ -481,9 +513,11 @@ export const PublicAIAssistant: React.FC<{ initiallyOpen?: boolean }> = ({ initi
           >
             <div className="assistant-toolbar-brand-row flex items-center gap-2.5 min-w-0">
               {isExpanded && <button type="button" onClick={() => setIsSidebarOpen(value => !value)} aria-label="Toggle conversation navigation" className="assistant-workspace-menu"><Menu size={19} /></button>}
-              <div className="assistant-header-brand-copy min-w-0">
-                <BrandLogo className="assistant-header-logo" priority />
-              </div>
+              {!isExpanded && (
+                <div className="assistant-header-brand-copy min-w-0">
+                  <BrandLogo className="assistant-header-logo" priority />
+                </div>
+              )}
             </div>
 
             {(voice.voiceState !== 'idle' || isTyping) && (

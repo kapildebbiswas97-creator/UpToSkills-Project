@@ -104,4 +104,124 @@ describe('assistant portal navigation regressions', () => {
     expect(publicAssistant).toContain("await import('../../services/publicRagService')");
     expect(internsAssistant).toContain("import('../../services/internsRagService')");
   });
+
+  it('scopes launcher glow, 3D float, sparkles, and sibling intro strictly to the minimized launcher', () => {
+    const publicAssistant = source('components/ai/PublicAIAssistant.tsx');
+    const internsAssistant = source('components/ai/InternsOSAIAssistant.tsx');
+    const mascot = source('components/ai/AssistantMascot.tsx');
+    const css = source('index.css');
+
+    for (const assistant of [publicAssistant, internsAssistant]) {
+      expect(assistant).toContain('variant="launcher"');
+      expect(assistant).toContain('<AssistantMascotIntro');
+      expect(assistant).toContain('dismissMascotIntro();');
+      // Internal message mascots remain on the default unmodified variant.
+      expect(assistant).toContain('size={34} />');
+      expect(assistant).not.toContain('animateOnResponse');
+    }
+
+    expect(mascot).toContain("Hey! I&apos;m your UpToSkills AI Assistant.");
+    expect(mascot).toContain('Your companion for internship tasks, projects and learning.');
+    expect(mascot).toContain('Tap to chat.');
+    expect(mascot).toContain('<span className="assistant-mascot-intro-brand-line">UpToSkills AI</span>');
+    expect(mascot).toContain('<span className="assistant-mascot-intro-role-line">Assistant</span>');
+    expect(mascot).toContain('assistant-launcher-aura');
+    expect(mascot).toContain('assistant-launcher-depth-shadow');
+    expect(mascot).toContain('assistant-launcher-medallion');
+    expect(mascot).toContain('assistant-launcher-glass-rim');
+    expect(mascot).toContain('assistant-mascot-launcher-composition');
+    expect(mascot).toContain('assistant-launcher-star-glow');
+    expect(mascot).toContain('assistant-launcher-chat-symbol');
+    expect(mascot).toContain('assistant-launcher-identity-pill');
+    expect(mascot).toContain('assistant-launcher-identity-brand');
+    expect(mascot).toContain('assistant-launcher-identity-role');
+    expect(mascot).toContain('assistant-mascot-launcher-float');
+    expect(mascot).not.toContain('assistant-launcher-glass-orb');
+    expect(mascot).not.toContain('assistant-launcher-light-particle');
+    expect(mascot).not.toContain('assistant-launcher-holo-ring');
+    expect(mascot).not.toContain('assistant-launcher-chat-dot');
+    expect(mascot).not.toContain('assistant-launcher-orbit');
+    expect(mascot).not.toContain('assistant-mascot-launcher-parallax');
+
+    // Internal mascot shell CSS stays isolated from launcher-only 3D medallion, aura, and star glow.
+    expect(css).toContain('.assistant-launcher .assistant-mascot-launcher-shell');
+    expect(css).toContain('html.light .assistant-launcher .assistant-mascot-launcher-shell');
+    expect(css).toContain('.assistant-launcher-aura');
+    expect(css).toContain('.assistant-launcher-star-glow');
+    expect(css).toContain('.assistant-launcher-glass-rim');
+    expect(css).toContain('.assistant-mascot-intro-brand-line');
+    expect(css).toContain('white-space: nowrap');
+    expect(css).toContain('@keyframes assistant-launcher-float-2d');
+    expect(css).not.toContain('preserve-3d');
+    expect(css).not.toContain('assistant-launcher-glass-orb');
+    expect(css).not.toContain('assistant-launcher-light-particle');
+    expect(css).not.toContain('assistant-launcher-chat-dot');
+    expect(css).toContain('html.light .assistant-mascot-intro');
+  });
+});
+
+describe('front-page mascot onboarding helpers', () => {
+  it('persists dismissal safely and handles unavailable or throwing localStorage', async () => {
+    const {
+      computeMascotIntroPlacement,
+      persistMascotIntroSeen,
+      readMascotIntroSeen
+    } = await import('../components/ai/AssistantMascot');
+
+    // No window/localStorage in Node environment: graceful fallback.
+    expect(readMascotIntroSeen('uptoskills_assistant_mascot_intro_seen')).toBe(false);
+    expect(() => persistMascotIntroSeen('uptoskills_assistant_mascot_intro_seen')).not.toThrow();
+
+    const store = new Map<string, string>();
+    const originalWindow = (globalThis as { window?: unknown }).window;
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      writable: true,
+      value: {
+        localStorage: {
+          getItem: (key: string) => store.get(key) ?? null,
+          setItem: (key: string, value: string) => { store.set(key, value); }
+        }
+      }
+    });
+
+    try {
+      expect(readMascotIntroSeen('uptoskills_assistant_mascot_intro_seen')).toBe(false);
+      persistMascotIntroSeen('uptoskills_assistant_mascot_intro_seen');
+      expect(readMascotIntroSeen('uptoskills_assistant_mascot_intro_seen')).toBe(true);
+
+      // Throwing localStorage fails gracefully.
+      Object.defineProperty(globalThis, 'window', {
+        configurable: true,
+        writable: true,
+        value: {
+          localStorage: {
+            getItem: () => { throw new Error('SecurityError'); },
+            setItem: () => { throw new Error('QuotaExceededError'); }
+          }
+        }
+      });
+      expect(readMascotIntroSeen('uptoskills_assistant_mascot_intro_seen')).toBe(false);
+      expect(() => persistMascotIntroSeen('uptoskills_assistant_mascot_intro_seen')).not.toThrow();
+    } finally {
+      if (originalWindow === undefined) {
+        delete (globalThis as { window?: unknown }).window;
+      } else {
+        Object.defineProperty(globalThis, 'window', { configurable: true, writable: true, value: originalWindow });
+      }
+    }
+
+    expect(computeMascotIntroPlacement(null, { width: 1280, height: 800 })).toEqual({
+      placement: 'left',
+      verticalAlign: 'bottom'
+    });
+    expect(computeMascotIntroPlacement(null, { width: 375, height: 780 })).toEqual({
+      placement: 'left',
+      verticalAlign: 'bottom'
+    });
+    expect(computeMascotIntroPlacement({ left: 40, top: 40 }, { width: 1280, height: 800 })).toEqual({
+      placement: 'right',
+      verticalAlign: 'top'
+    });
+  });
 });
