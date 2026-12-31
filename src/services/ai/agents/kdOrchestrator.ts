@@ -260,7 +260,7 @@ export class KDOrchestrator {
     userQuery: string,
     history: ConversationMessage[] = [],
     contextMode: 'public' | 'interns_os' = 'public',
-    options: { signal?: AbortSignal } = {}
+    options: { signal?: AbortSignal; onToken?: (token: string) => void; onStreamReset?: () => void; documentIds?: string[] } = {}
   ): Promise<RagResponse> {
     const trimmed = userQuery.trim();
     if (!trimmed) {
@@ -289,7 +289,10 @@ export class KDOrchestrator {
         assistant: contextMode,
         messages: this.buildGatewayMessages(history, trimmed),
         evidence,
-        signal: options.signal
+        signal: options.signal,
+        onToken: options.onToken,
+        onStreamReset: options.onStreamReset,
+        documentIds: options.documentIds
       });
 
       if (gateway) {
@@ -325,7 +328,10 @@ export class KDOrchestrator {
         assistant: 'public',
         messages: this.buildGatewayMessages(history, trimmed),
         evidence: [],
-        signal: options.signal
+        signal: options.signal,
+        onToken: options.onToken,
+        onStreamReset: options.onStreamReset,
+        documentIds: options.documentIds
       });
 
       if (gateway) {
@@ -369,6 +375,7 @@ export class KDOrchestrator {
   private withGateway(response: RagResponse, gateway: AIGatewayResult): RagResponse {
     return responseQualityAgent.postProcess({
       ...response,
+      citations: [...response.citations, ...(gateway.documents || []).map(document => ({ title: document.title, sourceUrl: '', excerpt: 'Text extracted from a private document you uploaded.', docId: document.id }))],
       provider: gateway.provider,
       model: gateway.model,
       fallbackUsed: gateway.fallbackUsed,

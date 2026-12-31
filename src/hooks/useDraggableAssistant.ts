@@ -35,6 +35,7 @@ interface UseDraggableAssistantOptions {
   scope: AssistantScope;
   margin?: number;
   keyboardStep?: number;
+  suspended?: boolean;
 }
 
 export interface DraggableAssistant {
@@ -65,11 +66,13 @@ const MOUSE_MOVE_THRESHOLD = 4;
 export function useDraggableAssistant({
   scope,
   margin = ASSISTANT_EDGE_MARGIN,
-  keyboardStep = 16
+  keyboardStep = 16,
+  suspended = false
 }: UseDraggableAssistantOptions): DraggableAssistant {
   const anchorStorageKey = assistantAnchorStorageKey(scope);
   const containerRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState | null>(null);
+  const dragEndingRef = useRef(false);
   const movedRef = useRef(false);
   const positionRef = useRef<AssistantPosition | null>(null);
   const anchorRef = useRef<AssistantAnchor | null>(null);
@@ -96,6 +99,7 @@ export function useDraggableAssistant({
   }, [anchorStorageKey]);
 
   const syncFromAnchor = useCallback((reason: ReclampReason) => {
+    if (suspended) return;
     const element = elementSize();
     if (element.width === 0 || element.height === 0) return;
 
@@ -116,7 +120,7 @@ export function useDraggableAssistant({
         commitAnchor(clampedAnchor);
       }
     }
-  }, [applyPosition, anchorStorageKey, commitAnchor, elementSize, margin]);
+  }, [applyPosition, anchorStorageKey, commitAnchor, elementSize, margin, suspended]);
 
   useLayoutEffect(() => {
     if (typeof window === 'undefined') return;
@@ -126,23 +130,19 @@ export function useDraggableAssistant({
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    const onViewportChange = () => syncFromAnchor('viewport');
+    const onViewportChange = () => {
+      if (suspended || dragRef.current?.activated || dragEndingRef.current) return;
+      syncFromAnchor('viewport');
+    };
 
     window.addEventListener('resize', onViewportChange);
     window.addEventListener('orientationchange', onViewportChange);
 
-    let observer: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined' && containerRef.current) {
-      observer = new ResizeObserver(() => syncFromAnchor('size'));
-      observer.observe(containerRef.current);
-    }
-
     return () => {
       window.removeEventListener('resize', onViewportChange);
       window.removeEventListener('orientationchange', onViewportChange);
-      observer?.disconnect();
     };
-  }, [syncFromAnchor]);
+  }, [syncFromAnchor, suspended]);
 
   useEffect(() => {
     return () => {
@@ -212,7 +212,8 @@ export function useDraggableAssistant({
     );
     drag.latest = next;
     applyPosition(next);
-  }, [applyPosition, elementSize]);
+    commitAnchor(anchorFromTopLeft(next, elementSize()));
+  }, [applyPosition, commitAnchor, elementSize]);
 
   const handlePointerEnd = useCallback((event: PointerEvent) => {
     const drag = dragRef.current;
@@ -225,13 +226,20 @@ export function useDraggableAssistant({
 
     const wasActivated = drag.activated;
     if (wasActivated) {
-      commitAnchor(anchorFromTopLeft(drag.latest, elementSize()));
+      const anchor = anchorFromTopLeft(drag.latest, elementSize());
+      commitAnchor(anchor);
+      applyPosition(drag.latest);
+      dragEndingRef.current = true;
+      window.setTimeout(() => {
+        dragEndingRef.current = false;
+        syncFromAnchor('size');
+      }, 60);
     }
     dragRef.current = null;
     setIsDragging(false);
     movedRef.current = wasActivated;
     detachListeners();
-  }, [commitAnchor, elementSize, detachListeners]);
+  }, [applyPosition, commitAnchor, elementSize, detachListeners, syncFromAnchor]);
 
   const startDrag = useCallback((event: React.PointerEvent<HTMLElement>) => {
     if (event.button !== 0 && event.pointerType !== 'touch') return;
@@ -273,12 +281,6 @@ export function useDraggableAssistant({
     };
     movedRef.current = false;
     setIsDragging(false);
-
-    try {
-      event.currentTarget.setPointerCapture?.(event.pointerId);
-    } catch {
-      // best effort
-    }
 
     if (!listenersAttachedRef.current) {
       const moveFn = (e: PointerEvent) => handlePointerMove(e);

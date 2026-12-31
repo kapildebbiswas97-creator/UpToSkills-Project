@@ -168,7 +168,9 @@ describe('server-side AI gateway', () => {
     const body = await authorized.json();
     expect(body.assistant).toBe('interns_os');
     expect(body.provider.id).toBe('backup');
-  });
+    // Registration performs two scrypt password derivations plus four HTTP
+    // round trips; allow headroom when the full suite runs in parallel forks.
+  }, 20_000);
 
   it('refuses intern answers without retrieved evidence', async () => {
     const intern = await registerAndLogin(baseUrl, 'intern');

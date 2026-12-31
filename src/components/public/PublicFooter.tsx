@@ -7,7 +7,7 @@ import { BrandLogo } from '../common/BrandLogo';
 export const PublicFooter: React.FC = () => {
   const { theme, toggleTheme } = useTheme();
   return (
-    <footer className="bg-gradient-to-br from-[#0f172a] via-[#1e293b] to-[#0f172a] border-t border-gray-800 text-gray-400 pt-16 pb-12">
+    <footer className="site-footer bg-gradient-to-br from-[#0f172a] via-[#1e293b] to-[#0f172a] border-t border-gray-800 text-gray-400 pt-16 pb-12">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 lg:gap-8 pb-12 border-b border-gray-800">
           {/* Column 1: Brand & Preferred Source */}

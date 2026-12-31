@@ -248,6 +248,54 @@ export class AIRouter {
     };
   }
 
+  public async chatStream(request: ProviderChatRequest, onToken: (token: string) => void): Promise<AIChatOutcome> {
+    const validationError = this.validateRequest(request);
+    if (validationError) return { ok: false, attempts: [], errorCode: validationError, errorMessage: 'The chat request is invalid.' };
+    const configured = this.providers.filter(provider => provider.isConfigured());
+    if (configured.length === 0) return { ok: false, attempts: [], errorCode: 'no_provider', errorMessage: 'No AI provider is configured on the server. Configure a local or free-tier provider.' };
+    const now = Date.now();
+    const available = configured.filter(provider => {
+      const stats = this.stats.get(provider.config.id);
+      return !stats?.cooldownUntil || stats.cooldownUntil <= now;
+    });
+    if (!available.length) return { ok: false, attempts: configured.map(provider => ({ providerId: provider.config.id, providerName: provider.config.name, model: provider.config.model, outcome: 'skipped' as const, code: 'cooldown' })), errorCode: 'providers_cooling', errorMessage: 'All configured AI providers are cooling down. Try again shortly.' };
+    const promptChars = (request.system?.length || 0) + request.messages.reduce((sum, message) => sum + message.content.length, 0);
+    const attempts: AIAttempt[] = [];
+    for (const provider of configured) {
+      const stats = this.stats.get(provider.config.id)!;
+      if (stats.cooldownUntil && stats.cooldownUntil > Date.now()) continue;
+      if (promptChars > provider.config.capabilities.contextWindow * 3) {
+        attempts.push({ providerId: provider.config.id, providerName: provider.config.name, model: provider.config.model, outcome: 'skipped', code: 'context_too_large' });
+        continue;
+      }
+      stats.requestCount += 1;
+      let emitted = false;
+      try {
+        const result = provider.chatStream
+          ? await provider.chatStream(request, token => { emitted = true; onToken(token); })
+          : await provider.chat(request).then(value => { emitted = true; onToken(value.text); return value; });
+        stats.successCount += 1;
+        stats.lastSuccessAt = new Date().toISOString();
+        stats.cooldownUntil = undefined;
+        attempts.push({ providerId: result.providerId, providerName: result.providerName, model: result.model, outcome: 'success', latencyMs: result.latencyMs });
+        return { ok: true, result, attempts };
+      } catch (error) {
+        const providerError = toProviderError(provider.config.id, error);
+        stats.failureCount += 1;
+        stats.lastErrorCode = providerError.code;
+        stats.lastErrorAt = new Date().toISOString();
+        if (providerError.code === 'rate_limited') stats.cooldownUntil = Date.now() + (providerError.retryAfterSeconds ?? 60) * 1000;
+        else if (providerError.code === 'auth_error') stats.cooldownUntil = Date.now() + 5 * 60 * 1000;
+        else if (providerError.retryable) stats.cooldownUntil = Date.now() + 15 * 1000;
+        attempts.push({ providerId: provider.config.id, providerName: provider.config.name, model: provider.config.model, outcome: 'error', code: emitted ? 'stream_interrupted' : providerError.code, status: providerError.status });
+        // Once output is visible it is unsafe to switch models and append a different answer.
+        if (emitted) return { ok: false, attempts, errorCode: 'stream_interrupted', errorMessage: 'The provider stream stopped before the response completed.' };
+        if (!providerError.retryable) continue;
+      }
+    }
+    return { ok: false, attempts, errorCode: 'providers_unavailable', errorMessage: 'All configured streaming providers failed. No answer was generated.' };
+  }
+
   private validateRequest(request: ProviderChatRequest): string | null {
     if (!request || !Array.isArray(request.messages) || request.messages.length === 0) {
       return 'invalid_messages';
