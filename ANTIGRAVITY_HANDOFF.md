@@ -11,7 +11,7 @@ Practical handoff for the UpToSkills frontend and AI assistant work in this repo
 - Deployment source commit: `31a5c0a5762ac9bc0832d378ba1d60d0963c1a9e`
 - Vercel project: `uptoskills-recreation`
 - Preview URL: https://uptoskills-recreation-csheros07.vercel.app/
-- Vercel inspector: https://vercel.com/kapildeb biswas97-creators-projects/uptoskills-recreation/F4JCSstoAs18V3cm9ZHp33hEnr2d
+- Vercel inspector: https://vercel.com/kapildebbis97-creators-projects/uptoskills-recreation/F4JCSstoAs18V3cm9ZHp33hEnr2d
 
 **Important:** the preview build is READY, but it is not the production deployment. Do not tell teammates that the production domain has been updated until the deployment is explicitly promoted and the production URL is tested. The project was previously linked to a different Git repository in Vercel; confirm the Git integration before assuming future pushes from this repository will automatically deploy to the same Vercel project.
 
