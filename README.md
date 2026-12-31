@@ -186,3 +186,10 @@ Key rules:
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/OWNERSHIP.md](docs/OWNERSHIP.md).
 Work on feature branches, open a pull request, and do not push unreviewed
 changes directly to `master` or force-push shared branches.
+
+
+## Team handoff and current deployment
+
+For the practical team and Antigravity handoff, read [ANTIGRAVITY_HANDOFF.md](ANTIGRAVITY_HANDOFF.md). It records the repository and branch, local run commands, verified test scope, UI preservation requirements, and deployment status.
+
+**Deployment status:** the latest Vercel preview built from this repository is [available here](https://uptoskills-recreation-csheros07.vercel.app/). It was built from branch `kapil/final-ui-fixes`, commit `31a5c0a5762ac9bc0832d378ba1d60d0963c1a9e`. This is a **preview deployment**, not production. The existing production deployment has not been promoted/replaced as part of this handoff. Verify the preview visually and complete the backend/production checks in `ANTIGRAVITY_HANDOFF.md` before promoting.
