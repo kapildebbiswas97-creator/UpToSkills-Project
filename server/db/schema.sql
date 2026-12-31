@@ -188,6 +188,69 @@ CREATE TABLE IF NOT EXISTS inquiries (
 CREATE INDEX IF NOT EXISTS idx_inquiries_kind ON inquiries(kind);
 CREATE INDEX IF NOT EXISTS idx_inquiries_created_at ON inquiries(created_at);
 
+-- Assistant documents store extracted text only (not original upload bytes).
+-- Every read/delete is scoped by owner_id and the private assistant scope.
+CREATE TABLE IF NOT EXISTS assistant_documents (
+    id VARCHAR(64) PRIMARY KEY,
+    owner_id VARCHAR(64) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    assistant_scope VARCHAR(16) NOT NULL CHECK (assistant_scope IN ('public', 'interns_os')),
+    original_name VARCHAR(180) NOT NULL,
+    mime_type VARCHAR(160) NOT NULL,
+    size_bytes INTEGER NOT NULL CHECK (size_bytes > 0 AND size_bytes <= 8388608),
+    extracted_text TEXT NOT NULL DEFAULT '',
+    status VARCHAR(16) NOT NULL CHECK (status IN ('processing', 'ready', 'failed')),
+    error_code VARCHAR(64),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_assistant_documents_owner_scope ON assistant_documents(owner_id, assistant_scope, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS assistant_conversations (
+    id VARCHAR(100) PRIMARY KEY,
+    owner_id VARCHAR(64) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    assistant_scope VARCHAR(16) NOT NULL CHECK (assistant_scope IN ('public', 'interns_os')),
+    title VARCHAR(200) NOT NULL,
+    messages JSONB NOT NULL DEFAULT '[]'::jsonb,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_assistant_conversations_owner_scope ON assistant_conversations(owner_id, assistant_scope, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS agent_runs (
+    id VARCHAR(100) PRIMARY KEY,
+    owner_id VARCHAR(64) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    assistant_scope VARCHAR(16) NOT NULL CHECK (assistant_scope IN ('public', 'interns_os')),
+    objective TEXT NOT NULL,
+    status VARCHAR(24) NOT NULL CHECK (status IN ('planned', 'running', 'approval_required', 'completed', 'failed', 'cancelled')),
+    plan JSONB NOT NULL DEFAULT '[]'::jsonb,
+    journal JSONB NOT NULL DEFAULT '[]'::jsonb,
+    result JSONB,
+    error_code VARCHAR(64),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_agent_runs_owner_scope ON agent_runs(owner_id, assistant_scope, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS agent_approval_requests (
+    id VARCHAR(100) PRIMARY KEY,
+    run_id VARCHAR(100) NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE,
+    owner_id VARCHAR(64) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    tool_name VARCHAR(100) NOT NULL,
+    arguments JSONB NOT NULL DEFAULT '{}'::jsonb,
+    status VARCHAR(16) NOT NULL CHECK (status IN ('pending', 'approved', 'rejected', 'expired')),
+    payload_hash VARCHAR(64) NOT NULL,
+    decided_by VARCHAR(64) REFERENCES users(id) ON DELETE SET NULL,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    decided_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+ALTER TABLE agent_approval_requests ADD COLUMN IF NOT EXISTS payload_hash VARCHAR(64);
+ALTER TABLE agent_approval_requests ADD COLUMN IF NOT EXISTS decided_by VARCHAR(64) REFERENCES users(id) ON DELETE SET NULL;
+UPDATE agent_approval_requests SET payload_hash = 'legacy-invalid' WHERE payload_hash IS NULL;
+ALTER TABLE agent_approval_requests ALTER COLUMN payload_hash SET NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_agent_approvals_owner_status ON agent_approval_requests(owner_id, status, expires_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_approvals_run_tool_unique ON agent_approval_requests(run_id, tool_name);
+
 -- Demo/prototype account purge removed from automatic migrations for production safety.
 -- If a development database must be reset, use the documented manual procedure in
 -- DATABASE_HANDOVER.md instead of running destructive statements automatically.

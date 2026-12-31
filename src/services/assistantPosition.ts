@@ -22,6 +22,8 @@ export interface AssistantPosition {
   top: number;
 }
 
+export type AssistantPositionPreset = 'top-left' | 'top-right' | 'center' | 'bottom-left' | 'bottom-right';
+
 export const ASSISTANT_POSITION_STORAGE_PREFIX = 'uptoskills_assistant_position_';
 
 export const ASSISTANT_EDGE_MARGIN = 16;
@@ -71,6 +73,25 @@ export function defaultAssistantPosition(
     element,
     margin
   );
+}
+
+export function positionForPreset(
+  preset: AssistantPositionPreset,
+  viewport: ViewportSize,
+  element: ElementSize,
+  margin = ASSISTANT_EDGE_MARGIN
+): AssistantPosition {
+  const right = viewport.width - element.width - margin;
+  const bottom = viewport.height - element.height - margin;
+  const positions: Record<AssistantPositionPreset, AssistantPosition> = {
+    'top-left': { left: margin, top: margin },
+    'top-right': { left: right, top: margin },
+    center: { left: (viewport.width - element.width) / 2, top: (viewport.height - element.height) / 2 },
+    'bottom-left': { left: margin, top: bottom },
+    'bottom-right': { left: right, top: bottom }
+  };
+
+  return clampAssistantPosition(positions[preset], viewport, element, margin);
 }
 
 export function parseAssistantPosition(raw: string | null | undefined): AssistantPosition | null {

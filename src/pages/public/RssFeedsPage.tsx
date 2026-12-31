@@ -16,6 +16,7 @@ import {
   Trophy,
   Sparkles
 } from 'lucide-react';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 interface FeedItem {
   id: string;
@@ -74,9 +75,11 @@ export const RssFeedsPage: React.FC = () => {
   ];
 
   const handleCopy = (id: string, url: string) => {
-    navigator.clipboard.writeText(url);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
+    void copyTextToClipboard(url).then(copied => {
+      if (!copied) return;
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 2000);
+    });
   };
 
   return (

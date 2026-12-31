@@ -156,7 +156,6 @@ export const UserDashboardPage: React.FC = () => {
               title="Notifications"
             >
               <Bell className="w-4 h-4" />
-              <span className="w-2 h-2 rounded-full bg-orange-500 absolute top-1.5 right-1.5"></span>
             </button>
             {showNotifications && (
               <div className="absolute right-0 top-full mt-2 w-64 rounded-xl bg-[#1f2937] border border-gray-700 shadow-2xl p-3.5 z-50">

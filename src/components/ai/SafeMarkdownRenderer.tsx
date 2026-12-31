@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { sanitizeHttpUrl } from '../../services/runtimeConfig';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 interface SafeMarkdownRendererProps {
   content: string;
@@ -10,9 +11,11 @@ const CodeBlock: React.FC<{ language?: string; code: string }> = ({ language, co
   const [copied, setCopied] = useState(false);
 
   const handleCopyCode = () => {
-    navigator.clipboard?.writeText(code);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    void copyTextToClipboard(code).then(copied => {
+      if (!copied) return;
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    });
   };
 
   return (
@@ -92,9 +95,118 @@ export const SafeMarkdownRenderer: React.FC<SafeMarkdownRendererProps> = ({ cont
 
     if (plainChunk) {
       const lines = plainChunk.split('\n');
-      lines.forEach((line, lineIdx) => {
+      let listType: 'ul' | 'ol' | null = null;
+      let listItems: React.ReactNode[] = [];
+      let listStartKey = '';
+
+      const flushList = () => {
+        if (!listType || listItems.length === 0) return;
+        if (listType === 'ul') {
+          elements.push(
+            <ul key={`ul-${listStartKey}`} className="list-disc pl-5 space-y-1 text-gray-200">
+              {listItems}
+            </ul>
+          );
+        } else {
+          elements.push(
+            <ol key={`ol-${listStartKey}`} className="list-decimal pl-5 space-y-1 text-gray-200">
+              {listItems}
+            </ol>
+          );
+        }
+        listType = null;
+        listItems = [];
+      };
+
+      let lineIdx = 0;
+      while (lineIdx < lines.length) {
+        const line = lines[lineIdx];
         const key = `${i}-${lineIdx}`;
-        if (line.startsWith('### ')) {
+        const nextLine = lines[lineIdx + 1];
+        if (
+          line.includes('|') &&
+          nextLine &&
+          /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(nextLine)
+        ) {
+          flushList();
+          const parseRow = (row: string) => row
+            .trim()
+            .replace(/^\|/, '')
+            .replace(/\|$/, '')
+            .split('|')
+            .map(cell => cell.trim());
+          const headers = parseRow(line);
+          const tableRows: string[][] = [];
+          lineIdx += 2;
+          while (lineIdx < lines.length && lines[lineIdx].includes('|') && lines[lineIdx].trim()) {
+            tableRows.push(parseRow(lines[lineIdx]));
+            lineIdx += 1;
+          }
+          elements.push(
+            <div key={`table-${key}`} className="assistant-markdown-table-wrap my-2 overflow-x-auto">
+              <table className="assistant-markdown-table w-full border-collapse text-left">
+                <thead>
+                  <tr>
+                    {headers.map((header, headerIndex) => (
+                      <th key={headerIndex} className="border px-2.5 py-1.5 font-semibold">
+                        {renderInlineMarkdown(header)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {tableRows.map((row, rowIndex) => (
+                    <tr key={rowIndex}>
+                      {row.map((cell, cellIndex) => (
+                        <td key={cellIndex} className="border px-2.5 py-1.5 align-top">
+                          {renderInlineMarkdown(cell)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          );
+          continue;
+        }
+        if (line.startsWith('- ')) {
+          if (listType !== 'ul') {
+            flushList();
+            listType = 'ul';
+            listStartKey = key;
+          }
+          listItems.push(
+            <li key={key} className="leading-relaxed">
+              {renderInlineMarkdown(line.slice(2))}
+            </li>
+          );
+          lineIdx += 1;
+          continue;
+        }
+        if (/^\d+\.\s/.test(line)) {
+          if (listType !== 'ol') {
+            flushList();
+            listType = 'ol';
+            listStartKey = key;
+          }
+          listItems.push(
+            <li key={key} className="leading-relaxed">
+              {renderInlineMarkdown(line.replace(/^\d+\.\s/, ''))}
+            </li>
+          );
+          lineIdx += 1;
+          continue;
+        }
+
+        flushList();
+        if (line.startsWith('> ')) {
+          elements.push(
+            <blockquote key={key} className="assistant-markdown-blockquote my-2 border-l-2 pl-3 italic">
+              {renderInlineMarkdown(line.slice(2))}
+            </blockquote>
+          );
+        } else if (line.startsWith('### ')) {
           elements.push(
             <h4 key={key} className="font-bold text-white text-xs mt-2 mb-1">
               {line.slice(4)}
@@ -106,18 +218,6 @@ export const SafeMarkdownRenderer: React.FC<SafeMarkdownRendererProps> = ({ cont
               {line.slice(3)}
             </h3>
           );
-        } else if (line.startsWith('- ')) {
-          elements.push(
-            <li key={key} className="ml-4 list-disc text-gray-200">
-              {renderInlineMarkdown(line.slice(2))}
-            </li>
-          );
-        } else if (/^\d+\.\s/.test(line)) {
-          elements.push(
-            <li key={key} className="ml-4 list-decimal text-gray-200">
-              {renderInlineMarkdown(line.replace(/^\d+\.\s/, ''))}
-            </li>
-          );
         } else if (line.trim() === '') {
           elements.push(<div key={key} className="h-1.5" />);
         } else {
@@ -127,7 +227,10 @@ export const SafeMarkdownRenderer: React.FC<SafeMarkdownRendererProps> = ({ cont
             </p>
           );
         }
-      });
+        lineIdx += 1;
+      }
+
+      flushList();
     }
 
     if (code !== undefined) {
@@ -135,5 +238,5 @@ export const SafeMarkdownRenderer: React.FC<SafeMarkdownRendererProps> = ({ cont
     }
   }
 
-  return <div className="space-y-1">{elements}</div>;
+  return <div className="assistant-markdown space-y-1">{elements}</div>;
 };

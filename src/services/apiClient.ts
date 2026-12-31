@@ -91,7 +91,9 @@ class ApiClient {
       const data = await response.json().catch(() => null) as T | null;
 
       if (response.status === 401 && path !== '/api/auth/login' && path !== '/api/auth/register') {
-        db.logout(undefined, 'expired');
+        // Only flag "session expired" when a real session existed; anonymous 401 probes
+        // (e.g. /api/auth/me for guests) must not produce a misleading expiry notice.
+        if (db.getActiveSession()) db.logout(undefined, 'expired');
       }
 
       return {
@@ -442,7 +444,7 @@ class ApiClient {
 
   public async resendVerification(email?: string): Promise<ApiResult> {
     const cleanEmail = email?.trim().toLowerCase();
-    if (cleanEmail && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(cleanEmail)) {
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return { success: false, code: 'validation_error', error: 'Please enter a valid email address.' };
     }
 

@@ -59,7 +59,7 @@ export const InternsOSSidebar: React.FC<InternsOSSidebarProps> = ({ onNavigate }
   };
 
   return (
-    <aside className="flex h-full min-h-0 w-[230px] shrink-0 flex-col border-r border-[#292d32] bg-[#080808] text-gray-100">
+    <aside className="workspace-rail flex h-full min-h-0 w-[230px] shrink-0 flex-col border-r border-[#292d32] bg-[#080808] text-gray-100">
       <div className="flex h-[80px] shrink-0 items-center border-b border-[#292d32] px-4">
         <Link to="/interns-os/dashboard" onClick={onNavigate} aria-label="Interns OS Dashboard">
           <BrandLogo className="w-[180px]" priority />

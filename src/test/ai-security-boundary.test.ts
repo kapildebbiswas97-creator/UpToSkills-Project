@@ -60,7 +60,7 @@ describe('AI security boundary', () => {
   });
 
   it('routes all browser AI traffic through the server gateway', () => {
-    expect(browserSource).toContain("'/api/ai/chat'");
+    expect(browserSource).toContain("'/api/ai/chat/stream'");
     expect(browserSource).toContain("'/api/ai/status'");
 
     const directProviderEndpoints = [

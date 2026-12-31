@@ -59,6 +59,8 @@ export interface ProviderAdapter {
   /** Human-readable reason when isConfigured() is false. Never contains secrets. */
   configurationError(): string | null;
   chat(request: ProviderChatRequest): Promise<ProviderChatResult>;
+  /** Streams actual provider tokens when supported. */
+  chatStream?(request: ProviderChatRequest, onToken: (token: string) => void): Promise<ProviderChatResult>;
 }
 
 export class ProviderError extends Error {

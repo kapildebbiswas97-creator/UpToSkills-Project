@@ -55,7 +55,7 @@ export const HomePage: React.FC = () => {
       <div className="flex-1 flex pt-[65px]">
         {/* ================= LEFT SLIM RAIL (Matching Screenshot 1 & 3) ================= */}
         <aside
-          className={`shrink-0 bg-[#0c121e] border-r border-gray-800/80 transition-all duration-300 hidden md:flex flex-col items-center py-4 z-30 ${
+          className={`workspace-rail shrink-0 bg-[#0c121e] border-r border-gray-800/80 transition-all duration-300 hidden md:flex flex-col items-center py-4 z-30 ${
             sidebarCollapsed ? 'w-14' : 'w-20'
           }`}
         >
@@ -103,6 +103,7 @@ export const HomePage: React.FC = () => {
           {/* ================= HERO SECTION (Matching Screenshot 1 & 3) ================= */}
           <section className="relative overflow-hidden py-12 lg:py-20 border-b border-gray-800/80 px-4 sm:px-6 lg:px-8">
             {/* Background Glows */}
+            <div className="ambient-orb absolute -top-20 right-[8%] h-[24rem] w-[34rem] pointer-events-none opacity-70" aria-hidden="true"></div>
             <div className="absolute top-1/4 left-1/3 w-[500px] h-[300px] bg-blue-600/10 blur-[130px] rounded-full pointer-events-none"></div>
             <div className="absolute top-1/3 right-1/4 w-[400px] h-[250px] bg-orange-500/10 blur-[120px] rounded-full pointer-events-none"></div>
 
@@ -112,7 +113,7 @@ export const HomePage: React.FC = () => {
                 {/* Glowing Top Tag */}
                 <div className="inline-flex items-center gap-2 text-xs md:text-sm font-bold text-gray-300">
                   <span>Transform Your</span>
-                  <span className="text-cyan-400 font-extrabold tracking-wide">Aca</span>
+                  <span className="text-cyan-400 font-extrabold tracking-wide">Career</span>
                 </div>
 
                 {/* Main Headline */}

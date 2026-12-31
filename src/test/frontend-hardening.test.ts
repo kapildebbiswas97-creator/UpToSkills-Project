@@ -115,7 +115,7 @@ describe('frontend hardening', () => {
       expect(browserSource).not.toContain(marker);
     }
     expect(browserSource).not.toMatch(/import\.meta\.env/);
-    expect(browserSource).toContain("'/api/ai/chat'");
+    expect(browserSource).toContain("'/api/ai/chat/stream'");
     expect(browserSource).toContain("'/api/ai/status'");
 
     const directProviderEndpoints = [

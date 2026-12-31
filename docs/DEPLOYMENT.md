@@ -1,183 +1,112 @@
-# Deployment Guide
+# Deployment Guide (docs/)
 
-**Last verified:** 29 November 2026
-**Production URL:** https://uptoskills-recreation.vercel.app
-**Vercel project:** `uptoskills-recreation`
-**Vercel team:** `kapildebbiswas97-creators-projects`
-**Connected repository:** `kapildebbiswas97-creator/uptoskills-recreation`
-**Production branch:** `master`
+> **Current, authoritative deployment documentation is [../DEPLOYMENT.md](../DEPLOYMENT.md).**
+> This file previously described the legacy `uptoskills-recreation` Vercel
+> project and `master` branch. It has been rewritten on branch
+> `kapil/uptoskills-frontend-completion` to reflect the current repository and
+> verified state. Historical Vercel history is in Git; do not rely on the old
+> URLs below.
 
-## What is deployed
+**Last verified:** 21 December 2026 (UTC)
+**Repository:** `https://github.com/kapildebbiswas97-creator/UpToSkills-Project.git`
+**Work branch:** `kapil/uptoskills-frontend-completion`
+**Vercel production URL:** https://uptoskills-ai-support-assistant.vercel.app/
+**Production status:** static frontend loads (`200`); API routes fail
+(`/api/health` → `500 FUNCTION_INVOCATION_FAILED`, `/api/ai/status`,
+`/api/ai/audio/status`, `/api/auth/me` → `404`; no CORS preflight for
+`https://uptoskills-frontend-preview.pages.dev`). **Not modified by this work.**
 
-The Vercel project deploys the **static frontend only**:
+## What is deployed where
 
-- Framework preset: Vite (`"framework": "vite"` in `vercel.json`).
-- Build command: `npm run build` (Vite preset default; the script runs
-  `tsc --noEmit && vite build`).
-- Output directory: `dist`.
-- Install command: `npm install` (Vercel default for the committed lockfile).
-- Root directory: repository root.
-- Node.js: `engines.node >= 18.18.0`; Vercel's current default runtime built the
-  project successfully.
+| Target | What | Status |
+|---|---|---|
+| Vercel production `uptoskills-ai-support-assistant.vercel.app` | Static Vite build (plus a serverless entry `api/[...path].ts` declared in `vercel.json`). | Untouched. Static HTML `200`; API broken as probed above. Live HTML references `/assets/index-BQ9OauaG.js` (a build that differs from this branch's local build). |
+| Local preview `http://127.0.0.1:4173` (`PORT=4173 node tools/serve-dist.cjs`) | Static `dist/` served locally. | Used for the browser audits (105 UI checks + 92 mocked voice checks, all passing). |
+| Local API `http://127.0.0.1:5000` (`npm run server`) | Existing `server/` process. | `/api/health` `200` (`offline_fallback`), `/api/ai/status` `200` (`local-verified`, 0 providers), `/api/ai/audio/status` `200` (speech unconfigured). |
+| Cloudflare Pages `uptoskills-frontend-preview` (planned) | Frontend-only preview of `dist/`, configured via `wrangler.toml`, `public/_redirects`, `public/_headers`, `.env.preview.example`. | **Not deployed** — no Cloudflare credentials in this environment. Config + exact steps in [../DEPLOYMENT.md](../DEPLOYMENT.md). |
 
-`.vercelignore` excludes `server/`, `docs/`, tests, and local evidence from the
-upload. `vercel.json` rewrites every non-`/api` path to `index.html` for the
-SPA. Requests under `/api/*` are not rewritten and return Vercel's default
-`404`, because no API is hosted on Vercel.
+## Vercel production configuration (unchanged)
 
-## Verified deployment state
+`vercel.json` was **not** edited. It still contains:
 
-| Item | Value |
-|---|---|
-| GitHub default branch | `master` |
-| PR #1 (implementation) | Merged |
-| PR #1 merge commit | `5973706ff469180432dc554273fed6e4b8099b98` |
-| PR #2 (collaboration docs) | Merged |
-| PR #2 merge commit | `508a7ff9ba4b1c17f25030c40e22293adc9b1ab7` |
-| Latest implementation deployment | `508a7ff9ba4b1c17f25030c40e22293adc9b1ab7` |
-| Deployment status | Success (`Ready`) |
-| Production build asset | `index-DfoJJlOe.js` |
-| Homepage | Loads with the new build |
-| `/api/health` on production | `404` (backend not hosted) |
-| `/api/auth/me` on production | `404` (backend not hosted) |
+- `framework: "vite"`, `outputDirectory: "dist"`, routes `/api/(.*)` →
+  `/api/[...path]`, filesystem, then `/(.*)` → `/index.html`.
+- A duplicate `"buildCommand"` key (`"npm run build"` followed by
+  `"npm run build:frontend"`); JSON parsers keep the last one, which does not
+  build `dist-server/` — the module imported by `api/[...path].ts`. This is a
+  plausible cause of the live `FUNCTION_INVOCATION_FAILED`, not a confirmed fix
+  (production changes are out of scope).
+- `headers`: immutable cache for `/assets/(.*)`; for `/(.*)`:
+  `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `X-XSS-Protection: 1; mode=block`, `Referrer-Policy:
+  strict-origin-when-cross-origin`, `Permissions-Policy: camera=(),
+  microphone=(), geolocation=(), payment=(), usb=()` (voice is blocked on
+  production while this header stands), `Strict-Transport-Security`, and CSP:
 
-The production HTML was compared with the local build of the merged commit: the
-script and vendor asset hashes match, so the live site is serving the integrated
-commit and not the previous build.
+  ```text
+  default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none';
+  form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'
+  https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:;
+  img-src 'self' data: https:; connect-src 'self' https://api.duckduckgo.com;
+  media-src 'self'; manifest-src 'self'; worker-src 'none';
+  upgrade-insecure-requests
+  ```
 
-## Environment variables
+  Note: the live HTML response on 2026-12-21 did **not** include these headers
+  (only HSTS / Vercel cache headers / `Access-Control-Allow-Origin: *`), so the
+  deployed project currently differs from this `vercel.json`. Tests in
+  `src/test/` assert the repo's `vercel.json` values; update them together if
+  the owner ever changes production.
 
-### Frontend (Vercel)
+## Cloudflare Pages preview (not deployed)
 
-The static frontend needs no secret environment variables. Optional public
-configuration:
+Frontend-only; it does **not** host the API. Required build variable:
+`VITE_API_BASE_URL=https://<working-api-origin>` set in the build environment
+(`vite.config.ts` reads `process.env`; a `.env.preview` file alone is not
+enough). The API origin must list the preview origin(s) in `CORS_ORIGINS`,
+with `COOKIE_SAMESITE=None`, `COOKIE_SECURE=1` for cross-site sessions.
 
-```env
-VITE_API_BASE_URL=https://your-api-host.example.com
-```
+The preview's `public/_headers` intentionally sets
+`Permissions-Policy: microphone=(self)` (so voice can work in the browser) and
+ships **no CSP** (a strict `connect-src` would block the cross-origin API).
+`public/_redirects` provides the SPA fallback `/* /index.html 200`.
 
-`VITE_*` values are embedded in the browser bundle. They are public. Never put a
-database password, provider key, session secret, or private token in a `VITE_`
-variable.
+Step-by-step Wrangler and Git-integration instructions, the backend env
+template, and post-deploy verification commands are in section 3 of
+[../DEPLOYMENT.md](../DEPLOYMENT.md). Do not claim a preview is live until the real `*.pages.dev` URL
+exists and the post-deploy checks (headers, SPA deep link, bundle API host,
+CORS preflight, manual voice checklist) pass.
 
-If `VITE_API_BASE_URL` is unset, the frontend calls the same origin (`/api`). On
-the current static deployment those calls return `404`.
+## Environment variables (summary)
 
-### Backend (separate host)
+- **Frontend (public, build-time only):** `VITE_API_BASE_URL` (origin, no
+  trailing slash, never a secret). Empty = same origin `/api` (Vite dev proxy or
+  co-hosted API). Optional local proxy target: `API_PROXY_TARGET`.
+- **API host (server-side secrets):** `PORT`, `NODE_ENV=production`,
+  `CORS_ORIGINS`, `COOKIE_SAMESITE`, `COOKIE_SECURE`, `PUBLIC_APP_URL`,
+  `SESSION_TTL_MS`, `MAX_JSON_BODY_BYTES`, `TRUST_PROXY`, optional
+  `DATABASE_URL`/`PG*`, AI provider keys (`GLM_API_KEY`, `GEMINI_API_KEY`,
+  `GROQ_API_KEY`, `OPENROUTER_API_KEY` with `:free` models only, `OLLAMA_*`),
+  optional speech (`SPEECH_STT_BASE_URL`, `SPEECH_TTS_BASE_URL`,
+  `SPEECH_API_KEY`, `SPEECH_ALLOW_REMOTE=false`). Full template: `.env.example`.
 
-The API host needs the server-side values documented in `.env.example`:
-
-- `DATABASE_URL` or `PG*` variables.
-- `GLM_API_KEY` and the optional provider keys.
-- `CORS_ORIGINS=https://uptoskills-recreation.vercel.app`.
-- `NODE_ENV=production`.
-- `COOKIE_SECURE=1`.
-- `COOKIE_SAMESITE=None` if the API and frontend are on different sites and the
-  browser must send the session cookie cross-site.
-- `PUBLIC_APP_URL=https://uptoskills-recreation.vercel.app`.
-
-Do not configure these secrets in the Vercel frontend project unless a future
-serverless API is added deliberately.
-
-## Known blocker: backend is not deployed
-
-The live frontend loads, but authentication and API-backed features are not
-functional in production because the API is not hosted. This is a deployment
-blocker, not a frontend regression.
-
-Evidence:
-
-- `server/index.ts` is a long-running native Node HTTP server, not a Vercel
-  serverless function.
-- `.vercelignore` excludes `server/` from the Vercel upload.
-- `vercel.json` does not rewrite `/api/*`; those requests return Vercel's default
-  `404` because no API is hosted on Vercel.
-- The production build has no `VITE_API_BASE_URL`; it matches a local build made
-  without that variable.
-- `https://uptoskills-recreation.vercel.app/api/health` returns `404`.
-- `https://uptoskills-recreation.vercel.app/api/auth/me` returns `404`, which is
-  visible in the browser console on first load.
-
-To unblock production authentication, database, and AI features:
-
-1. Choose a host for the Node API that supports a long-running process
-   (for example a container/VM host or a Node service with persistent
-   connections). Do not assume Vercel static hosting can run `server/index.ts`.
-2. Provision PostgreSQL and apply `server/db/schema.sql`.
-3. Configure the server environment variables and secrets on the API host.
-4. Set `CORS_ORIGINS` to the Vercel production origin.
-5. Configure session cookies for the cross-site deployment
-   (`COOKIE_SECURE=1`, `COOKIE_SAMESITE=None` when required).
-6. Set `VITE_API_BASE_URL` in Vercel to the API origin and redeploy the frontend.
-7. Update the Content-Security-Policy `connect-src` directive in `vercel.json`
-   to include the API origin. The current policy allows only `'self'` and
-   `https://api.duckduckgo.com`.
-8. Verify `GET /api/health`, registration, login, session hydration, and a
-   read-only database query before claiming the integration is live.
-
-Until these steps are complete, the deployed site is a **frontend preview**, not
-a fully functional full-stack production application.
-
-## Content Security Policy
-
-The current `vercel.json` header is:
-
-```text
-default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none';
-form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'
-https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:;
-img-src 'self' data: https:; connect-src 'self' https://api.duckduckgo.com;
-media-src 'self'; manifest-src 'self'; worker-src 'none';
-upgrade-insecure-requests
-```
-
-When a backend origin is added, extend `connect-src` with that exact origin.
-Do not use a blanket `*`.
-
-## Deploying
-
-The Vercel Git integration deploys automatically:
-
-- A push or merge to `master` creates a production deployment.
-- A pull request branch creates a preview deployment.
-- Pull request checks report the Vercel status.
-
-Manual CLI deployment is not required for the normal workflow. If the CLI is
-used, authenticate with `vercel login` or a scoped `VERCEL_TOKEN`; do not commit
-the token.
-
-## Verifying a deployment
+## Local commands
 
 ```powershell
-# 1. Confirm the deployment status on the commit
-gh api repos/kapildebbiswas97-creator/uptoskills-recreation/commits/<sha>/statuses
-
-# 2. Confirm the live HTML and asset hash
-curl.exe -sS https://uptoskills-recreation.vercel.app | Select-String "assets/"
-
-# 3. Confirm the homepage returns 200
-curl.exe -sS -I https://uptoskills-recreation.vercel.app
-
-# 4. Confirm the backend state honestly
-curl.exe -sS -o NUL -w "%{http_code}" https://uptoskills-recreation.vercel.app/api/health
+npm install
+npm run server           # API on http://localhost:5000 (offline_fallback without PostgreSQL)
+npm run dev              # Vite dev server on http://localhost:3000, proxies /api -> :5000
+npm run typecheck
+npm run typecheck:server
+npm run test:all         # vitest run src server
+npm run build:frontend   # tsc --noEmit && vite build -> dist/
+$env:PORT='4173'; node tools/serve-dist.cjs   # static preview of dist/
 ```
-
-Expected today: homepage `200`; `/api/health` `404` until the API is hosted.
-
-## Rollback safety
-
-- Do not delete the current production deployment before a replacement is
-  verified.
-- If a new deployment is faulty, promote the previous known-good deployment in
-  Vercel or revert the offending commit on `master` with a new commit.
-- Do not force-push `master`.
-- Do not change the production domain as part of routine work.
 
 ## Secrets checklist
 
-- [ ] No `.env` file is committed.
-- [ ] No provider key or database URL is in Git.
-- [ ] No secret uses a `VITE_` prefix.
-- [ ] Vercel environment variables contain only public frontend configuration
-      for the current static deployment.
-- [ ] Backend secrets are stored in the API host's secret manager.
+- [x] No `.env` file or real credential is committed (`.env.preview.example`
+      contains only a placeholder origin).
+- [x] No secret is prefixed with `VITE_`.
+- [ ] API/Cloudflare secrets belong in the hosting platform's environment store
+      and must never be committed or printed into build logs.

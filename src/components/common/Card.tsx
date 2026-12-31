@@ -25,7 +25,7 @@ export const Card: React.FC<CardProps> = ({
 
   return (
     <div
-      className={`bg-[#1f2937] rounded-xl border p-5 md:p-6 shadow-md ${borderClasses[borderVariant]} ${hoverClass} ${className}`}
+      className={`glass-surface rounded-2xl border p-5 md:p-6 shadow-md ${borderClasses[borderVariant]} ${hoverClass} ${className}`}
       {...props}
     >
       {children}
